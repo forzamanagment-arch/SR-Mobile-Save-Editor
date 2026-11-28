@@ -584,17 +584,6 @@ public class MainActivity extends Activity {
                 scanSaves();
                 if(permissionPanel!=null)permissionPanel.setVisibility(View.GONE);
             });
-        boolean modMenuUnlocked=getSharedPreferences("srml_settings",MODE_PRIVATE).getBoolean("mod_menu_unlocked",false);
-        if(modMenuUnlocked){
-            addToolCard("SRML Mod Menu",
-                tr("Open the floating in-game control panel.","Открой плавающее меню управления игрой."),
-                "SettingsTurquoiseIcon.png",tr("Open Mod Menu","Открыть Mod Menu"),()->{
-                    homeMode=2;
-                    if(permissionPanel!=null)permissionPanel.setVisibility(View.GONE);
-                });
-        }else{
-            // Mod Menu prototype was removed from release 0.1.
-        }
     }
 
     private void addToolCard(String title,String description,String iconName,String buttonLabel,Runnable action){
