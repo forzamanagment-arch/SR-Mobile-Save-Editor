@@ -37,6 +37,12 @@ jobs:
           find app/src/main/assets/game-icons -type f | sort | grep -iE 'ornament|fashion|echo|chime|scare|key|water' | head -100 || true
           echo "Font files:"
           find app/src/main/assets/fonts -type f
+      - name: Download built-in Mobile save template
+        run: |
+          mkdir -p app/src/main/assets
+          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SR-Mobile-Save-Editor/releases/download/Ftt/20261127004012--0' -o app/src/main/assets/mobile-template
+          test -s app/src/main/assets/mobile-template
+          echo "Bundled Mobile template: $(stat -c%s app/src/main/assets/mobile-template) bytes"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
