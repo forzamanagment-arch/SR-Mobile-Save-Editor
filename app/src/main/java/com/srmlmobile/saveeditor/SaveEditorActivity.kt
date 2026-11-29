@@ -60,6 +60,7 @@ class SaveEditorActivity : Activity() {
         val keysOffset: Int?,
         val currentHealthOffset: Int?,
         val currentEnergyOffset: Int?,
+        val zeeLevelOffset: Int?,
         val inventorySlots: List<InventoryField>,
         val waterSlot: InventoryField?,
         val sourceName: String
@@ -79,6 +80,7 @@ class SaveEditorActivity : Activity() {
     private var keysInput: EditText? = null
     private var currentHealthInput: EditText? = null
     private var currentEnergyInput: EditText? = null
+    private var zeeLevelInput: EditText? = null
     private val slotEditors = mutableListOf<SlotEditor>()
     private var waterCountInput: EditText? = null
     private var waterTypeSpinner: Spinner? = null
@@ -242,6 +244,7 @@ class SaveEditorActivity : Activity() {
         // The offsets below are relative to playerTag, which points at the 'S' in SRPL.
         val currentHealthOffset = if (playerTag + 0x0A + 4 <= payload.size) playerTag + 0x0A else null
         val currentEnergyOffset = if (playerTag + 0x0E + 4 <= payload.size) playerTag + 0x0E else null
+        val zeeLevelOffset = find7ZeeLevelOffset(payload, playerMarkers.single())
 
         // Find compact inventory record groups near the player block.
         val markers = findAllInRange(
@@ -274,9 +277,28 @@ class SaveEditorActivity : Activity() {
 
         return ParsedSave(
             entries, gameIndex, payload, newbucksOffset, keysOffset,
-            currentHealthOffset, currentEnergyOffset,
+            currentHealthOffset, currentEnergyOffset, zeeLevelOffset,
             regularSlots, waterSlot, name
         )
+    }
+
+    private fun find7ZeeLevelOffset(data: ByteArray, playerStart: Int): Int? {
+        val ranchPrefix = byteArrayOf(0x04, 0x53, 0x52, 0x52, 0x41, 0x4e, 0x43, 0x48)
+        val ranchStart = findAllInRange(data, ranchPrefix, playerStart + PLAYER_MARKER.size, data.size)
+            .firstOrNull() ?: return null
+        val key = byteArrayOf(0xB8.toByte(), 0x0B, 0x00, 0x00) // SRPL.j key 3000
+        val candidates = mutableListOf<Int>()
+        for (offset in findAllInRange(data, key, playerStart + PLAYER_MARKER.size, ranchStart)) {
+            val valueOffset = offset + 4
+            val value = readU32(data, valueOffset) ?: continue
+            if (value in 0L..28L &&
+                valueOffset + 6 <= ranchStart &&
+                data[valueOffset + 4] == 0.toByte() &&
+                data[valueOffset + 5] == 0x20.toByte()) {
+                candidates.add(valueOffset)
+            }
+        }
+        return candidates.singleOrNull()
     }
 
     private fun showEditor() {
@@ -285,6 +307,7 @@ class SaveEditorActivity : Activity() {
         keysInput = null
         currentHealthInput = null
         currentEnergyInput = null
+        zeeLevelInput = null
         buildBase(tr("Save dashboard", "Панель сохранения"))
         addSection(tr("PLAYER HUD", "ПАРАМЕТРЫ ИГРОКА"))
         val hudGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -681,6 +704,11 @@ class SaveEditorActivity : Activity() {
             val energyValue = currentEnergyInput?.text?.toString()?.let {
                 parseUnsigned(it, "Текущая энергия")
             }
+            val zeeLevelValue = zeeLevelInput?.text?.toString()?.let {
+                val value = it.trim().toLongOrNull() ?: error("Уровень 7Zee: введи целое число")
+                if (value !in 0L..28L) error("Уровень 7Zee должен быть в диапазоне 0–28")
+                value
+            }
             if (newbucksValue != null) {
                 val offset = data.newbucksOffset ?: error("Поле Ньюбаксов не распознано")
                 writeU32(payload, offset, newbucksValue)
@@ -702,6 +730,11 @@ class SaveEditorActivity : Activity() {
                 val offset = data.currentEnergyOffset ?: error("Поле текущей энергии не распознано")
                 writeU32(payload, offset, energyValue)
                 if (readU32(payload, offset) != energyValue) error("Проверка текущей энергии не пройдена")
+            }
+            if (zeeLevelValue != null) {
+                val offset = data.zeeLevelOffset ?: error("В сохранении не найдена запись клуба 7Zee")
+                writeU32(payload, offset, zeeLevelValue)
+                if (readU32(payload, offset) != zeeLevelValue) error("Проверка уровня 7Zee не пройдена")
             }
 
             slotEditors.forEachIndexed { index, editor ->
