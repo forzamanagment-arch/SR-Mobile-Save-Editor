@@ -103,9 +103,9 @@ function App() {
     if (!window.confirm(t("Удалить все резервные копии? Это действие нельзя отменить.", "Delete all backups? This cannot be undone.", ru))) return;
     setBusy(true);
     try {
-      window.SRML.clearBackups();
+      const result = window.SRML.clearBackups();
       setBackups([]);
-      setNotice(t("Папка резервных копий очищена.", "Backup folder cleared.", ru));
+      setNotice(result || t("Папка резервных копий очищена.", "Backup folder cleared.", ru));
     } catch (e) { setNotice(String(e?.message || e)); }
     finally { setBusy(false); }
   }
