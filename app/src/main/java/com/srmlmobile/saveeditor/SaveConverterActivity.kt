@@ -307,8 +307,13 @@ class SaveConverterActivity : Activity() {
         Thread {
             try {
                 val sourcePlayer = parsePlayer(source)
-                val pcSaveName = gameSaveName(source) ?: error("В PC-сохранении не найдено внутреннее имя мира.")
-                val outputName = pcSaveName.replace("_", "--")
+                // PC .sav stores a timestamp followed by a length-prefixed world title,
+                // not the Mobile-style timestamp_slot identifier.
+                val sourceTimestamp = gameTimestamp(source)
+                    ?: error("В заголовке PC .sav не найдена временная метка сохранения.")
+                val slot = Regex("(?:^|[^0-9])\\d{14}_(\\d+)(?:\\D|$)")
+                    .find(pcName)?.groupValues?.get(1) ?: "1"
+                val outputName = "${sourceTimestamp}--${slot}"
                 if (!outputName.matches(Regex("\\d{14}--\\d+"))) error("Не удалось сформировать имя сохранения для Mobile.")
 
                 val entries = templateEntries.toMutableList()
@@ -319,16 +324,16 @@ class SaveConverterActivity : Activity() {
                 System.arraycopy(source, sourcePlayer.positionOffset, target, targetPlayer.positionOffset, 25)
                 System.arraycopy(source, sourcePlayer.facingOffset, target, targetPlayer.facingOffset, 25)
 
-                val templateSaveName = gameSaveName(target)
-                    ?: error("Во встроенном шаблоне не найдено внутреннее имя мира.")
-                val renamed = renameInternalSave(target, templateSaveName, outputName)
+                val templateTimestamp = gameTimestamp(target)
+                    ?: error("Во встроенном шаблоне не найдена временная метка мира.")
+                val renamed = replaceGameTimestamp(target, templateTimestamp, sourceTimestamp)
                 val check = parsePlayer(renamed)
                 if (check.hp != sourcePlayer.hp || check.energy != sourcePlayer.energy ||
                     !check.position.contentEquals(sourcePlayer.position) ||
                     !check.facing.contentEquals(sourcePlayer.facing)) {
                     error("Контрольная проверка перенесённых данных не пройдена.")
                 }
-                if (gameSaveName(renamed) != outputName) error("Внутреннее имя сохранения не прошло проверку.")
+                if (gameTimestamp(renamed) != sourceTimestamp) error("Временная метка сохранения не прошла проверку.")
 
                 entries[templatePayloadIndex] = entries[templatePayloadIndex].copy(bytes = renamed)
                 val archive = writeZip(entries)
@@ -352,16 +357,27 @@ class SaveConverterActivity : Activity() {
         }.start()
     }
 
-    private fun gameSaveName(data: ByteArray): String? {
-        val text = String(data, Charsets.ISO_8859_1)
-        return Regex("\\d{14}(?:_|--)\\d+").find(text)?.value
+    private fun gameTimestamp(data: ByteArray): String? {
+        val signatureAt = findAll(data, GAME_SIGNATURE).firstOrNull() ?: return null
+        val start = signatureAt + GAME_SIGNATURE.size
+        val length = minOf(160, data.size - start)
+        if (length <= 0) return null
+        return Regex("\\d{14}").find(String(data, start, length, Charsets.ISO_8859_1))?.value
     }
 
-    private fun renameInternalSave(data: ByteArray, oldName: String, newName: String): ByteArray {
-        val source = String(data, Charsets.ISO_8859_1)
-        val occurrences = Regex(Regex.escape(oldName)).findAll(source).count()
-        if (occurrences == 0) error("Внутреннее имя шаблона не найдено для замены.")
-        return source.replace(oldName, newName).toByteArray(Charsets.ISO_8859_1)
+    private fun replaceGameTimestamp(data: ByteArray, oldTimestamp: String, newTimestamp: String): ByteArray {
+        if (oldTimestamp.length != 14 || newTimestamp.length != 14) error("Некорректная временная метка сохранения.")
+        val result = data.copyOf()
+        val signatureAt = findAll(result, GAME_SIGNATURE).firstOrNull()
+            ?: error("В заголовке сохранения не найдена сигнатура SRGAME.")
+        val start = signatureAt + GAME_SIGNATURE.size
+        val length = minOf(160, result.size - start)
+        val header = String(result, start, length, Charsets.ISO_8859_1)
+        val relative = header.indexOf(oldTimestamp)
+        if (relative < 0) error("Временная метка шаблона не найдена в заголовке SRGAME.")
+        val offset = start + relative
+        for (i in 0 until 14) result[offset + i] = newTimestamp[i].code.toByte()
+        return result
     }
 
     private fun readMobileArchive(raw: ByteArray): List<ArchiveEntryData> {
