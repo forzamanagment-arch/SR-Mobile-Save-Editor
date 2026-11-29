@@ -400,7 +400,7 @@ class SaveEditorActivity : Activity() {
             zeeLevelInput = EditText(this).apply {
                 setSingleLine(true)
                 isEnabled = false
-                text = "—"
+                setText("—")
                 typeface = GameAssets.typeface(this@SaveEditorActivity, true)
                 textSize = 16f
                 setTextColor(mutedColor())
