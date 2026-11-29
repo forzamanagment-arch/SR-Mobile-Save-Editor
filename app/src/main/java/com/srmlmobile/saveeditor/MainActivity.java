@@ -304,9 +304,9 @@ public class MainActivity extends Activity {
                 return tr("Восстановлено: ","Restored: ")+result.restoredName;
             }catch(Throwable t){AppLog.exception(MainActivity.this,"GLASS_RESTORE","Restore failed",t);return tr("Ошибка восстановления: ","Restore failed: ")+t.getMessage();}
         }
-        @JavascriptInterface public void clearBackups(){
-            try{if(!hasPermission())throw new IllegalStateException("Shizuku permission required");ShizukuFileAccess.clearBackups();}
-            catch(Throwable t){AppLog.exception(MainActivity.this,"GLASS_CLEAR","Could not clear backups",t);throw new IllegalStateException(t.getMessage());}
+        @JavascriptInterface public String clearBackups(){
+            try{if(!hasPermission())return tr("Требуется разрешение Shizuku.","Shizuku permission required.");ShizukuFileAccess.clearBackups();return tr("Папка резервных копий очищена.","Backup folder cleared.");}
+            catch(Throwable t){AppLog.exception(MainActivity.this,"GLASS_CLEAR","Could not clear backups",t);return tr("Не удалось очистить копии: ","Could not clear backups: ")+t.getMessage();}
         }
     }
 
