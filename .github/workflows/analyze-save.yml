@@ -98,7 +98,7 @@ jobs:
                       for h in hits:
                           f.write(f"{fn} @ 0x{h['offset']:X}: {h['context_ascii']}\n  after_hex={h['after_hex']}\n")
               f.write("\nAll discovered matching ASCII strings are in save-analysis.json\n")
-          print(Path("save-analysis.txt").").replace('print(Path("save-analysis.txt").")','print(Path("save-analysis.txt").read_text())')
+          print(Path("save-analysis.txt").read_text())
           PY
           python analyze.py
       - name: Upload analysis report
