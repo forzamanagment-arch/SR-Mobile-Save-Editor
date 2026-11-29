@@ -595,7 +595,7 @@ public class MainActivity extends Activity {
                 if(permissionPanel!=null)permissionPanel.setVisibility(View.GONE);
             }));
         addToolCard("PC → Mobile Save Converter",
-            tr("Create a Mobile-format save from a PC save and a Mobile template. First build transfers verified player data only.","Создай мобильное сохранение из PC-файла и мобильного шаблона. Первая версия переносит только проверенные данные игрока."),
+            tr("Create a Mobile save from a PC save using the built-in template. The converted save is installed directly into pt_saves.","Создай мобильное сохранение из PC-файла со встроенным шаблоном. Готовое сохранение автоматически помещается в pt_saves."),
             "SaveTurquoiseIcon.png",tr("Open Converter","Открыть конвертер"),()->runProtectedAction(()->{
                 startActivity(new Intent(this,SaveConverterActivity.class));
             }));
