@@ -131,6 +131,15 @@ public final class ShizukuFileAccess {
   if(!Arrays.equals(data,read(newPath)))throw new IOException("Проверка нового файла не пройдена");
   if(run("rm -- "+q(oldPath))!=0)throw new IOException("Новое сохранение записано, но старый файл не удалось удалить. Оба файла сохранены.");
  }
+ public static String writeNewConvertedSave(String saveName,byte[]data)throws Exception{
+  if(saveName==null||!saveName.matches("\\d{14}--\\d+"))throw new IOException("Недопустимое имя конвертированного сохранения");
+  if(run("mkdir -p "+q(SAVE_DIR)+" && test -d "+q(SAVE_DIR)+" && test -w "+q(SAVE_DIR))!=0)
+   throw new IOException("Не удалось открыть папку pt_saves");
+  String target=SAVE_DIR+"/"+saveName;
+  if(exists(target))throw new IOException("Сохранение "+saveName+" уже существует. Существующий файл не изменён.");
+  writeAtomic(target,data);
+  return target;
+ }
  public static void writeAtomic(String path,byte[]data)throws Exception{
   String tmp=path+".srml_editor_tmp";Process p=sh("umask 077; cat > "+q(tmp));
   try(OutputStream o=p.getOutputStream()){o.write(data);o.flush();}int x=p.waitFor();p.destroy();
