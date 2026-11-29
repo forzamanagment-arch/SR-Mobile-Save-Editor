@@ -73,13 +73,17 @@ public class MainActivity extends Activity {
     private String backupNotice;
     private boolean showingBackups=false;
     private boolean russian=false;
+    private Runnable pendingProtectedAction;
 
     private final Shizuku.OnRequestPermissionResultListener permissionListener=(code,result)->runOnUiThread(()->{
         if(code==REQUEST_CODE){
             refreshStatus();
             if(result==PackageManager.PERMISSION_GRANTED){
                 executor.execute(()->{try{ShizukuFileAccess.ensureBackup();}catch(Throwable t){AppLog.exception(this,"BACKUP","Backup check failed",t);}});
-                if(homeMode==1)scanSaves();
+                Runnable pending=pendingProtectedAction;
+                pendingProtectedAction=null;
+                if(pending!=null)pending.run();
+                else if(homeMode==1)scanSaves();
             }
         }
     });
@@ -543,6 +547,12 @@ public class MainActivity extends Activity {
         if(status!=null)status.setText(binder?(granted?tr("● Shizuku connected","● Shizuku подключён"):tr("● Shizuku permission required","● Требуется разрешение Shizuku")):tr("● Shizuku is not connected","● Shizuku не подключён"));
         if(shizukuButton!=null)shizukuButton.setVisibility(granted?View.GONE:View.VISIBLE);
     }
+    private void runProtectedAction(Runnable action){
+        if(hasPermission()){action.run();return;}
+        pendingProtectedAction=action;
+        requestShizuku();
+    }
+
     private void requestShizuku(){
         try{
             if(!Shizuku.pingBinder()){show(tr("Start the Shizuku service, then try again.","Запусти службу Shizuku и повтори попытку."));refreshStatus();}
@@ -579,16 +589,16 @@ public class MainActivity extends Activity {
         addHeader(tr("Game Tools","Инструменты игры"),"HomeIcon.png");
         addToolCard("SRML Save Editor",
             tr("Browse your existing worlds and edit supported save data, inventory and player values.","Открой список миров и редактируй поддерживаемые данные сохранения, инвентарь и параметры игрока."),
-            "SaveTurquoiseIcon.png",tr("Open Save Editor","Открыть Save Editor"),()->{
+            "SaveTurquoiseIcon.png",tr("Open Save Editor","Открыть Save Editor"),()->runProtectedAction(()->{
                 homeMode=1;
                 scanSaves();
                 if(permissionPanel!=null)permissionPanel.setVisibility(View.GONE);
-            });
+            }));
         addToolCard("PC → Mobile Save Converter",
             tr("Create a Mobile-format save from a PC save and a Mobile template. First build transfers verified player data only.","Создай мобильное сохранение из PC-файла и мобильного шаблона. Первая версия переносит только проверенные данные игрока."),
-            "SaveTurquoiseIcon.png",tr("Open Converter","Открыть конвертер"),()->{
+            "SaveTurquoiseIcon.png",tr("Open Converter","Открыть конвертер"),()->runProtectedAction(()->{
                 startActivity(new Intent(this,SaveConverterActivity.class));
-            });
+            }));
     }
 
     private void addToolCard(String title,String description,String iconName,String buttonLabel,Runnable action){
@@ -640,7 +650,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=dp(10);content.addView(card,cp);
             LinearLayout titleRow=new LinearLayout(this);titleRow.setOrientation(LinearLayout.HORIZONTAL);titleRow.setGravity(Gravity.CENTER_VERTICAL);
             titleRow.addView(assetIconTile("DocumentsPinkIcon.png",30),new LinearLayout.LayoutParams(dp(40),dp(40)));
-            TextView backupName=text(item.originalName,16,inkColor(),true);backupName.setPadding(dp(10),0,0,0);
+            TextView backupName=text(item.originalName,16,Color.WHITE,true);backupName.setPadding(dp(10),0,0,0);
             titleRow.addView(backupName,new LinearLayout.LayoutParams(0,-2,1));
             card.addView(titleRow);
             TextView date=text(item.stamp,13,mutedColor(),false);date.setPadding(0,dp(3),0,dp(8));card.addView(date);
@@ -663,7 +673,7 @@ public class MainActivity extends Activity {
         title.setPadding(0,dp(16),0,dp(10));
         card.addView(title);
 
-        TextView file=text(item.originalName,13,Color.rgb(31,41,55),true);
+        TextView file=text(item.originalName,13,Color.WHITE,true);
         file.setPadding(dp(12),dp(8),dp(12),dp(8));
         file.setBackground(background(darkTheme?surfaceAlt():Color.rgb(232,237,246),TEAL,dp(18)));
         card.addView(file);
