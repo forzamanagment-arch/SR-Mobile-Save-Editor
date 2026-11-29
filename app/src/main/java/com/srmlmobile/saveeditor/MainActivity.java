@@ -584,6 +584,11 @@ public class MainActivity extends Activity {
                 scanSaves();
                 if(permissionPanel!=null)permissionPanel.setVisibility(View.GONE);
             });
+        addToolCard("PC → Mobile Save Converter",
+            tr("Create a Mobile-format save from a PC save and a Mobile template. First build transfers verified player data only.","Создай мобильное сохранение из PC-файла и мобильного шаблона. Первая версия переносит только проверенные данные игрока."),
+            "SaveTurquoiseIcon.png",tr("Open Converter","Открыть конвертер"),()->{
+                startActivity(new Intent(this,SaveConverterActivity.class));
+            });
     }
 
     private void addToolCard(String title,String description,String iconName,String buttonLabel,Runnable action){
