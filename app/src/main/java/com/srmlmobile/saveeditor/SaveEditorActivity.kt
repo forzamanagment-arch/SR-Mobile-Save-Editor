@@ -364,6 +364,51 @@ class SaveEditorActivity : Activity() {
         hudCard(rowB, tr("Energy", "Энергия"), "Energy", data.currentEnergyOffset) { currentEnergyInput = it }
         hudCard(rowB, tr("Keys", "Ключи"), "Key", data.keysOffset) { keysInput = it }
 
+        addSection(tr("7ZEE CLUB", "КЛУБ 7ZEE"))
+        val zeeCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(hudColor(), Color.rgb(179,157,219), dp(18))
+            alpha = if (data.zeeLevelOffset == null) 0.48f else 1f
+        }
+        zeeCard.addView(TextView(this).apply {
+            text = tr("7Zee Club level", "Уровень клуба 7Zee")
+            textSize = 13f
+            typeface = GameAssets.typeface(this@SaveEditorActivity, true)
+            setTextColor(inkColor())
+        })
+        if (data.zeeLevelOffset != null) {
+            zeeLevelInput = EditText(this).apply {
+                setSingleLine(true)
+                typeface = GameAssets.typeface(this@SaveEditorActivity, true)
+                inputType = InputType.TYPE_CLASS_NUMBER
+                filters = arrayOf(InputFilter.LengthFilter(2))
+                setText((readU32(data.payload, data.zeeLevelOffset) ?: 0L).toString())
+                textSize = 16f
+                setTextColor(inkColor())
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = rounded(cardColor(), borderColor(), dp(12))
+            }
+            zeeCard.addView(zeeLevelInput, LinearLayout.LayoutParams(-1, dp(44)))
+            zeeCard.addView(TextView(this).apply {
+                text = tr("Allowed level: 0–28", "Допустимый уровень: 0–28")
+                textSize = 11f
+                setTextColor(mutedColor())
+                setPadding(0, dp(5), 0, 0)
+            })
+        } else {
+            zeeCard.addView(TextView(this).apply {
+                text = tr(
+                    "7Zee is not unlocked in this save. Level editing is unavailable.",
+                    "В этом сохранении клуб 7Zee не разблокирован. Редактирование уровня недоступно."
+                )
+                textSize = 12f
+                setTextColor(mutedColor())
+                setPadding(0, dp(5), 0, 0)
+            })
+        }
+        page.addView(zeeCard, LinearLayout.LayoutParams(-1, -2))
+
         val infiniteRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun infiniteCard(label: String, iconName: String, input: EditText?) {
             val card = LinearLayout(this).apply {
