@@ -53,6 +53,34 @@ jobs:
           
           pc,pcname=payload("pc.sav")
           mob,mobname=payload("mobile.save")
+
+          def player_head(data):
+              sig=b"\x04SRPL\x0e\x00\x00\x00\x00\x30"
+              off=data.find(sig)
+              if off < 0: return {"error":"validated SRPL v14 header not found"}
+              p=off+len(sig)
+              ints=list(struct.unpack_from("<6i",data,p)); p+=24
+              n=data[p]; p+=1
+              build=data[p:p+n].decode("utf-8","replace"); p+=n
+              e,f=struct.unpack_from("<2i",data,p); p+=8
+              v3sig=b"\x04SRV3\x02\x00\x00\x00\x00\x30"
+              if data[p:p+len(v3sig)] != v3sig:
+                  return {"offset":off,"error":"SRV3 position header mismatch","at":p}
+              pos=struct.unpack_from("<3f",data,p+len(v3sig))
+              if data[p+len(v3sig)+12:p+len(v3sig)+14] != b"\x00\x40":
+                  return {"offset":off,"error":"position SRV3 suffix mismatch"}
+              p+=25
+              if data[p:p+len(v3sig)] != v3sig:
+                  return {"offset":off,"error":"SRV3 facing header mismatch","at":p}
+              facing=struct.unpack_from("<3f",data,p+len(v3sig))
+              if data[p+len(v3sig)+12:p+len(v3sig)+14] != b"\x00\x40":
+                  return {"offset":off,"error":"facing SRV3 suffix mismatch"}
+              return {"offset":off,"version":14,"build":build,"six_i32":ints,
+                      "e":e,"f":f,"position":pos,"facing":facing,
+                      "after_facing_offset":p+25}
+
+          player_pc=player_head(pc)
+          player_mobile=player_head(mob)
           a,b=scan(pc),scan(mob)
           from collections import Counter,defaultdict
           ca,cb=Counter(x["name"] for x in a),Counter(x["name"] for x in b)
@@ -64,6 +92,7 @@ jobs:
             "pc":{"file":pcname,"size":len(pc),"sha256":hashlib.sha256(pc).hexdigest(),"prefix_hex":pc[:96].hex(),"object_headers":len(a)},
             "mobile":{"file":mobname,"size":len(mob),"sha256":hashlib.sha256(mob).hexdigest(),"prefix_hex":mob[:96].hex(),"object_headers":len(b)},
             "objects":{"pc":a,"mobile":b},
+            "player_head":{"pc":player_pc,"mobile":player_mobile},
             "comparison":[{"name":n,"pc_count":ca[n],"mobile_count":cb[n],"pc_versions":va[n],"mobile_versions":vb[n]} for n in names],
             "player_blocks":{
               "pc":[x for x in a if x["name"] in ("SRPL","SRW","SRGAME","SRGSUMM")],
@@ -78,6 +107,9 @@ jobs:
               f.write("OBJECT INVENTORY (occurrence counts and versions)\n")
               for x in report["comparison"]:
                   f.write(f'{x["name"]:16} PC={x["pc_count"]:4} {x["pc_versions"]} | Mobile={x["mobile_count"]:4} {x["mobile_versions"]}\n')
+              f.write("\nVALIDATED PLAYER HEAD (SRPL v14)\n")
+              for label,head in (("PC",player_pc),("MOBILE",player_mobile)):
+                  f.write(label+": "+json.dumps(head,ensure_ascii=False)+"\n")
               f.write("\nKEY OBJECT OFFSETS\n")
               for label,items in (("PC",report["player_blocks"]["pc"]),("MOBILE",report["player_blocks"]["mobile"])):
                   f.write(label+"\n")
