@@ -397,6 +397,18 @@ class SaveEditorActivity : Activity() {
                 setPadding(0, dp(5), 0, 0)
             })
         } else {
+            zeeLevelInput = EditText(this).apply {
+                setSingleLine(true)
+                isEnabled = false
+                text = "—"
+                typeface = GameAssets.typeface(this@SaveEditorActivity, true)
+                textSize = 16f
+                setTextColor(mutedColor())
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = rounded(cardColor(), borderColor(), dp(12))
+                alpha = 0.45f
+            }
+            zeeCard.addView(zeeLevelInput, LinearLayout.LayoutParams(-1, dp(44)))
             zeeCard.addView(TextView(this).apply {
                 text = tr(
                     "7Zee is not unlocked in this save. Level editing is unavailable.",
