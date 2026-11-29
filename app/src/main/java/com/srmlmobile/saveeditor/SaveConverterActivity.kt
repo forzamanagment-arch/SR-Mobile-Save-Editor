@@ -202,10 +202,17 @@ class SaveConverterActivity : Activity() {
                     outputBytes = null
                     render("Мобильный шаблон проверен: SRGAME, версия 1.1.1103, SRPL v14. Все его записи будут сохранены.")
                 }
+                CREATE_OUTPUT -> {
+                    val bytes = outputBytes ?: error("Нет подготовленного результата.")
+                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+                        ?: error("Не удалось сохранить результат.")
+                    status.text = "Готово. Архив мобильного формата сохранён: " + (queryName(uri) ?: "Converted_PC_Save") +
+                        "\\nИсходный PC-файл и мобильный шаблон не изменялись."
+                }
             }
         } catch (e: Exception) {
             outputBytes = null
-            render("Ошибка: " + (e.message ?: "не удалось прочитать файл")))
+            render("Ошибка: " + (e.message ?: "не удалось прочитать файл"))
         }
     }
 
@@ -375,7 +382,7 @@ class SaveConverterActivity : Activity() {
 
     private fun gameVersion(data: ByteArray): String? {
         val head = String(data, 0, minOf(data.size, 512), Charsets.ISO_8859_1)
-        return Regex("\\\\b\\\\d+\\\\.\\\\d+\\\\.\\\\d+\\\\b").find(head)?.value
+        return Regex("\\b\\d+\\.\\d+\\.\\d+\\b").find(head)?.value
     }
 
     private fun findAll(data: ByteArray, pattern: ByteArray): List<Int> {
