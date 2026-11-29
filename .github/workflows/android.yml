@@ -2,7 +2,7 @@ name: Build SRML Game Tools 0.1
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'feature/**' ]
   workflow_dispatch:
 
 permissions:
@@ -13,6 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build Glisse web interface
+        run: |
+          npm install --prefix web
+          npm run build --prefix web
+          mkdir -p app/src/main/assets/glisse
+          cp -R web/dist/. app/src/main/assets/glisse/
+          test -s app/src/main/assets/glisse/index.html
       - name: Download and unpack official game UI resources
         run: |
           mkdir -p app/src/main/assets/game-icons app/src/main/assets/fonts app/src/main/assets/interface-icons
