@@ -1,4 +1,4 @@
-name: Analyze Slime Rancher Mobile save
+name: Compare PC and Mobile saves
 
 on:
   push:
@@ -11,102 +11,87 @@ permissions:
   contents: read
 
 jobs:
-  analyze:
+  compare:
     runs-on: ubuntu-latest
     steps:
-      - name: Download save from release
+      - name: Download original PC and Mobile saves
         run: |
-          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SR-Mobile-Save-Editor/releases/download/Ftt/20261127004012--0' -o save.bin
-          echo "29f8576dbd3fa1c5e892cbb2b7a418863a238049639048488275f6f467638d83  save.bin" | sha256sum -c -
-          file save.bin
-      - name: Analyze save structure and priority 1
+          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SR-Mobile-Save-Editor/releases/download/Ftt/20230319185332_5.sav' -o pc.sav
+          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SR-Mobile-Save-Editor/releases/download/Ftt/20261127004012--0' -o mobile.save
+          echo "5953d9610bc09cb20b6a353a2b2dc9f7ddd6b74ef43051c66e6bd15b80a75b2e  pc.sav" | sha256sum -c -
+          echo "29f8576dbd3fa1c5e892cbb2b7a418863a238049639048488275f6f467638d83  mobile.save" | sha256sum -c -
+      - name: Compare serialized object structures
         run: |
-          cat > analyze.py <<'PY'
-          import zipfile, io, re, json, hashlib, struct
+          cat > compare.py <<'PY'
+          import zipfile, re, json, hashlib, struct
           from pathlib import Path
-
-          raw = Path("save.bin").read_bytes()
-          report = {
-              "source": "release Ftt / 20261127004012--0",
-              "size": len(raw),
-              "sha256": hashlib.sha256(raw).hexdigest(),
-              "outer_format": "zip" if zipfile.is_zipfile(io.BytesIO(raw)) else "unknown",
-              "entries": [],
-              "files": [],
-              "priority_1": {}
+          
+          def payload(path):
+              raw=Path(path).read_bytes()
+              if zipfile.is_zipfile(path):
+                  with zipfile.ZipFile(path) as z:
+                      candidates=[n for n in z.namelist() if n.endswith("-sav")]
+                      if len(candidates)!=1: raise ValueError(f"{path}: expected one *-sav, got {candidates}")
+                      return z.read(candidates[0]), candidates[0]
+              return raw, Path(path).name
+          
+          def scan(data):
+              # Observed object header: one-byte ASCII name length, name,
+              # little-endian i32 version, then 00 30.
+              found=[]
+              for p in range(len(data)-8):
+                  n=data[p]
+                  if not 2 <= n <= 24 or p+1+n+6>len(data): continue
+                  name=data[p+1:p+1+n]
+                  if not re.fullmatch(rb"[A-Z][A-Z0-9_]{1,23}",name): continue
+                  q=p+1+n
+                  ver=struct.unpack_from("<i",data,q)[0]
+                  if not 0 <= ver <= 1000 or data[q+4:q+6] != b"\x00\x30": continue
+                  found.append({"offset":p,"name":name.decode(),"version":ver,"header_end":q+6})
+              # Preserve all occurrences; duplicate object names are meaningful.
+              return found
+          
+          pc,pcname=payload("pc.sav")
+          mob,mobname=payload("mobile.save")
+          a,b=scan(pc),scan(mob)
+          from collections import Counter,defaultdict
+          ca,cb=Counter(x["name"] for x in a),Counter(x["name"] for x in b)
+          va=defaultdict(list); vb=defaultdict(list)
+          for x in a: va[x["name"]].append(x["version"])
+          for x in b: vb[x["name"]].append(x["version"])
+          names=sorted(set(ca)|set(cb))
+          report={
+            "pc":{"file":pcname,"size":len(pc),"sha256":hashlib.sha256(pc).hexdigest(),"prefix_hex":pc[:96].hex(),"object_headers":len(a)},
+            "mobile":{"file":mobname,"size":len(mob),"sha256":hashlib.sha256(mob).hexdigest(),"prefix_hex":mob[:96].hex(),"object_headers":len(b)},
+            "objects":{"pc":a,"mobile":b},
+            "comparison":[{"name":n,"pc_count":ca[n],"mobile_count":cb[n],"pc_versions":va[n],"mobile_versions":vb[n]} for n in names],
+            "player_blocks":{
+              "pc":[x for x in a if x["name"] in ("SRPL","SRW","SRGAME","SRGSUMM")],
+              "mobile":[x for x in b if x["name"] in ("SRPL","SRW","SRGAME","SRGSUMM")]
+            }
           }
-
-          blobs = []
-          if zipfile.is_zipfile(io.BytesIO(raw)):
-              with zipfile.ZipFile(io.BytesIO(raw)) as z:
-                  for info in z.infolist():
-                      report["entries"].append({"name": info.filename, "size": info.file_size, "compressed": info.compress_size})
-                      if not info.is_dir():
-                          data = z.read(info.filename)
-                          blobs.append((info.filename, data))
-          else:
-              blobs.append(("save.bin", raw))
-
-          cells = [
-              "cellRanch_Home", "cellRanch_Grotto", "cellRanch_Overgrowth",
-              "cellRanch_Docks", "cellWilds_OgdensOutpost",
-              "cellVALLEY_MochiEstate", "cellVIKTOR_ViktorLab"
-          ]
-          key_terms = [
-              "partner_rewards", "rewards_level", "ogden_invite", "mochi_invite",
-              "viktor_invite", "exchangeintro", "gordoPinkParty", "gordoEchoNote",
-              "SRMAIL", "SRPG", "SRQSEG"
-          ]
-          all_results = {}
-          for name, data in blobs:
-              item = {"size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-                      "prefix_hex": data[:64].hex(), "ascii_strings": []}
-              # Capture printable ASCII strings with byte offsets.
-              for m in re.finditer(rb"[\x20-\x7e]{4,}", data):
-                  s = m.group().decode("ascii", "replace")
-                  if any(t.lower() in s.lower() for t in cells + key_terms) or re.search(r"cell[A-Za-z0-9_]+", s):
-                      item["ascii_strings"].append({"offset": m.start(), "text": s[:500]})
-              all_results[name] = item
-
-              for term in cells + key_terms:
-                  hits = []
-                  needle = term.encode()
-                  start = 0
-                  while True:
-                      pos = data.find(needle, start)
-                      if pos < 0: break
-                      hits.append({
-                          "offset": pos,
-                          "before_hex": data[max(0,pos-32):pos].hex(),
-                          "after_hex": data[pos+len(needle):pos+len(needle)+96].hex(),
-                          "context_ascii": data[max(0,pos-48):min(len(data),pos+len(needle)+96)].decode("ascii","replace")
-                      })
-                      start = pos + 1
-                  if hits:
-                      report["priority_1"].setdefault(term, {})[name] = hits
-
-          report["files"] = all_results
-          Path("save-analysis.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
-          with open("save-analysis.txt", "w") as f:
-              f.write(f"Save size: {len(raw)} bytes\nSHA256: {report['sha256']}\nFormat: {report['outer_format']}\n\n")
-              f.write("CONTAINER ENTRIES\n")
-              for e in report["entries"]: f.write(f"- {e['name']} | {e['size']} bytes\n")
-              f.write("\nPRIORITY 1 KEY/CELL OCCURRENCES\n")
-              for term, files in report["priority_1"].items():
-                  f.write(f"\n[{term}]\n")
-                  for fn, hits in files.items():
-                      for h in hits:
-                          f.write(f"{fn} @ 0x{h['offset']:X}: {h['context_ascii']}\n  after_hex={h['after_hex']}\n")
-              f.write("\nAll discovered matching ASCII strings are in save-analysis.json\n")
-          print(Path("save-analysis.txt").read_text())
+          Path("save-comparison.json").write_text(json.dumps(report,indent=2))
+          with open("save-comparison.txt","w") as f:
+              f.write("PC vs MOBILE SAVE STRUCTURE\n")
+              f.write(f"PC: {len(pc)} bytes, {len(a)} recognized object headers\n")
+              f.write(f"Mobile: {len(mob)} bytes, {len(b)} recognized object headers\n\n")
+              f.write("OBJECT INVENTORY (occurrence counts and versions)\n")
+              for x in report["comparison"]:
+                  f.write(f'{x["name"]:16} PC={x["pc_count"]:4} {x["pc_versions"]} | Mobile={x["mobile_count"]:4} {x["mobile_versions"]}\n')
+              f.write("\nKEY OBJECT OFFSETS\n")
+              for label,items in (("PC",report["player_blocks"]["pc"]),("MOBILE",report["player_blocks"]["mobile"])):
+                  f.write(label+"\n")
+                  for x in items: f.write(f'  {x["name"]} v{x["version"]} @ 0x{x["offset"]:X}\n')
+          print(Path("save-comparison.txt").read_text())
           PY
-          python analyze.py
-      - name: Upload analysis report
+          python compare.py
+      - name: Upload comparison report
         uses: actions/upload-artifact@v4
         with:
-          name: SR-Mobile-Save-Analysis
+          name: PC-Mobile-Save-Comparison
           path: |
-            save-analysis.txt
-            save-analysis.json
-            save.bin
+            save-comparison.txt
+            save-comparison.json
+            pc.sav
+            mobile.save
           if-no-files-found: error
