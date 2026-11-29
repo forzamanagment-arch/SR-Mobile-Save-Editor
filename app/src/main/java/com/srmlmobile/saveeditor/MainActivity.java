@@ -30,6 +30,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewClientCompat;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.IOException;
@@ -73,6 +81,9 @@ public class MainActivity extends Activity {
     private String backupNotice;
     private boolean showingBackups=false;
     private boolean russian=false;
+    private View nativeRoot;
+    private WebView glassWebView;
+    private boolean glassVisible=false;
 
     private final Shizuku.OnRequestPermissionResultListener permissionListener=(code,result)->runOnUiThread(()->{
         if(code==REQUEST_CODE){
@@ -93,6 +104,7 @@ public class MainActivity extends Activity {
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener);
         Shizuku.addBinderDeadListener(binderDeadListener);
         buildUi();
+        setupGlassUi();
         refreshStatus();
         if(hasPermission()){
             executor.execute(()->{try{ShizukuFileAccess.ensureBackup();}catch(Throwable t){AppLog.exception(this,"BACKUP","Backup directory check failed",t);}});
@@ -224,9 +236,78 @@ public class MainActivity extends Activity {
         navContainer.addView(navBar,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout.LayoutParams navParams=new LinearLayout.LayoutParams(-1,dp(62));
         navParams.bottomMargin=dp(2);root.addView(navContainer,navParams);
+        nativeRoot=root;
         setContentView(root);
         setPage(0);
         refreshStatus();
+    }
+
+    private void setupGlassUi(){
+        WebViewAssetLoader assetLoader=new WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/",new WebViewAssetLoader.AssetsPathHandler(this))
+            .build();
+        glassWebView=new WebView(this);
+        glassWebView.setBackgroundColor(Color.TRANSPARENT);
+        glassWebView.setLayerType(View.LAYER_TYPE_HARDWARE,null);
+        android.webkit.WebSettings settings=glassWebView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        glassWebView.addJavascriptInterface(new GlassBridge(),"SRML");
+        glassWebView.setWebViewClient(new WebViewClientCompat(){
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
+                return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+        });
+        showGlassUi();
+        glassWebView.loadUrl("https://appassets.androidplatform.net/assets/glisse/index.html");
+    }
+
+    private void showGlassUi(){
+        if(glassWebView==null)return;
+        glassVisible=true;
+        setContentView(glassWebView);
+    }
+
+    private final class GlassBridge{
+        @JavascriptInterface public String getShizukuStatus(){
+            try{if(!Shizuku.pingBinder())return "disconnected";return Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED?"connected":"permission";}
+            catch(Throwable ignored){return "disconnected";}
+        }
+        @JavascriptInterface public boolean isRussian(){return getSharedPreferences("srml_settings",MODE_PRIVATE).getBoolean("russian",false);}
+        @JavascriptInterface public boolean isDarkTheme(){return getSharedPreferences("srml_settings",MODE_PRIVATE).getBoolean("dark_theme",true);}
+        @JavascriptInterface public void requestShizuku(){runOnUiThread(()->MainActivity.this.requestShizuku());}
+        @JavascriptInterface public void setDarkTheme(boolean enabled){getSharedPreferences("srml_settings",MODE_PRIVATE).edit().putBoolean("dark_theme",enabled).apply();darkTheme=enabled;}
+        @JavascriptInterface public void setRussian(boolean enabled){getSharedPreferences("srml_settings",MODE_PRIVATE).edit().putBoolean("russian",enabled).apply();russian=enabled;}
+        @JavascriptInterface public void openSaveEditor(){runOnUiThread(()->{
+            homeMode=1;glassVisible=false;setContentView(nativeRoot);
+            if(hasPermission())scanSaves();else requestShizuku();
+        });}
+        @JavascriptInterface public String listBackups(){
+            JSONArray array=new JSONArray();
+            try{if(!hasPermission())return array.toString();
+                for(ShizukuFileAccess.BackupItem item:ShizukuFileAccess.listBackups()){
+                    JSONObject row=new JSONObject();row.put("path",item.path);row.put("originalName",item.originalName);row.put("stamp",item.stamp);array.put(row);
+                }
+            }catch(Throwable t){AppLog.exception(MainActivity.this,"GLASS_BACKUPS","Could not list backups",t);}
+            return array.toString();
+        }
+        @JavascriptInterface public String restoreBackup(String path){
+            try{
+                if(!hasPermission())return tr("Требуется разрешение Shizuku.","Shizuku permission required.");
+                boolean known=false;for(ShizukuFileAccess.BackupItem item:ShizukuFileAccess.listBackups())if(item.path.equals(path)){known=true;break;}
+                if(!known)return tr("Резервная копия не найдена.","Backup not found.");
+                ShizukuFileAccess.RestoreResult result=ShizukuFileAccess.restoreBackup(path);
+                return tr("Восстановлено: ","Restored: ")+result.restoredName;
+            }catch(Throwable t){AppLog.exception(MainActivity.this,"GLASS_RESTORE","Restore failed",t);return tr("Ошибка восстановления: ","Restore failed: ")+t.getMessage();}
+        }
+        @JavascriptInterface public void clearBackups(){
+            try{if(!hasPermission())throw new IllegalStateException("Shizuku permission required");ShizukuFileAccess.clearBackups();}
+            catch(Throwable t){AppLog.exception(MainActivity.this,"GLASS_CLEAR","Could not clear backups",t);throw new IllegalStateException(t.getMessage());}
+        }
     }
 
     @Override protected void onResume(){
@@ -265,6 +346,7 @@ public class MainActivity extends Activity {
 
     private void setPage(int page){
         page=Math.max(0,Math.min(3,page));
+        if(glassWebView!=null&&!glassVisible&&page==0&&homeMode==0){showGlassUi();return;}
         selectedPage=page;
         content=pageContents[page];
         if(content!=null)content.removeAllViews();
@@ -977,7 +1059,7 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(i,"Поделиться журналом"));
     }
     @Override public void onBackPressed(){
-        if(selectedPage==0&&homeMode!=0){homeMode=0;setPage(0);return;}
+        if(!glassVisible){homeMode=0;showGlassUi();return;}
         super.onBackPressed();
     }
 
