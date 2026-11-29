@@ -54,33 +54,89 @@ jobs:
           pc,pcname=payload("pc.sav")
           mob,mobname=payload("mobile.save")
 
-          def player_head(data):
+          class Reader:
+              def __init__(self,data,pos): self.data=data; self.p=pos
+              def take(self,n):
+                  if n<0 or self.p+n>len(self.data): raise ValueError("EOF at "+hex(self.p))
+                  x=self.data[self.p:self.p+n]; self.p+=n; return x
+              def i32(self): return struct.unpack("<i",self.take(4))[0]
+              def f32(self): return struct.unpack("<f",self.take(4))[0]
+              def f64(self): return struct.unpack("<d",self.take(8))[0]
+              def boolean(self): return self.take(1)[0] == 1
+              def string(self):
+                  n=self.take(1)[0]
+                  return self.take(n).decode("utf-8","replace")
+              def obj(self,name,version=None):
+                  n=self.take(1)[0]; actual=self.take(n).decode("ascii","replace")
+                  ver=self.i32(); marker=self.take(2)
+                  if actual!=name or (version is not None and ver!=version) or marker!=b"\x00\x30":
+                      raise ValueError("bad "+name+" object at "+hex(self.p-n-7)+": "+actual+" v"+str(ver))
+                  return ver
+              def suffix(self):
+                  if self.take(2)!=b"\x00\x40": raise ValueError("bad object suffix at "+hex(self.p-2))
+              def vec(self,fn):
+                  n=self.i32()
+                  if n<0 or n>100000: raise ValueError("invalid vector count "+str(n)+" at "+hex(self.p-4))
+                  return [fn() for _ in range(n)]
+              def vecmap(self,kfn,vfn):
+                  n=self.i32()
+                  if n<0 or n>100000: raise ValueError("invalid map count "+str(n)+" at "+hex(self.p-4))
+                  out=[]
+                  for _ in range(n):
+                      out.append((kfn(),vfn()))
+                      if self.take(2)!=b"\x00\x20": raise ValueError("bad map delimiter at "+hex(self.p-2))
+                  return out
+
+          def read_v3(r):
+              r.obj("SRV3",2); v=[r.f32(),r.f32(),r.f32()]; r.suffix(); return v
+          def read_ad(r):
+              r.obj("SRAD",2); a=r.i32(); b=r.i32()
+              r.obj("SRSED",2); pairs=r.vec(lambda:(r.i32(),r.f32())); r.suffix(); r.suffix()
+              return {"a":a,"b":b,"pair_count":len(pairs)}
+          def read_mail(r):
+              r.obj("SRMAIL",2); a=r.i32(); b=r.string(); c=r.boolean(); r.suffix()
+              return {"id":a,"name":b,"flag":c}
+          def read_dzr(r):
+              r.obj("SRDZR",1)
+              a=r.vecmap(r.i32,r.i32)
+              def settings():
+                  if not r.boolean(): return None
+                  r.obj("SRDZRSETTINGS",1); v=r.i32(); r.suffix(); return v
+              b=r.vecmap(r.string,settings)
+              r.suffix()
+              return {"map_a_count":len(a),"map_b_count":len(b)}
+          def parse_player(data):
               sig=b"\x04SRPL\x0e\x00\x00\x00\x00\x30"
               off=data.find(sig)
-              if off < 0: return {"error":"validated SRPL v14 header not found"}
-              p=off+len(sig)
-              ints=list(struct.unpack_from("<6i",data,p)); p+=24
-              n=data[p]; p+=1
-              build=data[p:p+n].decode("utf-8","replace"); p+=n
-              e,f=struct.unpack_from("<2i",data,p); p+=8
-              v3sig=b"\x04SRV3\x02\x00\x00\x00\x00\x30"
-              if data[p:p+len(v3sig)] != v3sig:
-                  return {"offset":off,"error":"SRV3 position header mismatch","at":p}
-              pos=struct.unpack_from("<3f",data,p+len(v3sig))
-              if data[p+len(v3sig)+12:p+len(v3sig)+14] != b"\x00\x40":
-                  return {"offset":off,"error":"position SRV3 suffix mismatch"}
-              p+=25
-              if data[p:p+len(v3sig)] != v3sig:
-                  return {"offset":off,"error":"SRV3 facing header mismatch","at":p}
-              facing=struct.unpack_from("<3f",data,p+len(v3sig))
-              if data[p+len(v3sig)+12:p+len(v3sig)+14] != b"\x00\x40":
-                  return {"offset":off,"error":"facing SRV3 suffix mismatch"}
-              return {"offset":off,"version":14,"build":build,"six_i32":ints,
-                      "e":e,"f":f,"position":pos,"facing":facing,
-                      "after_facing_offset":p+25}
-
-          player_pc=player_head(pc)
-          player_mobile=player_head(mob)
+              if off<0: raise ValueError("SRPL v14 not found")
+              r=Reader(data,off); r.obj("SRPL",14)
+              ints=[r.i32() for _ in range(6)]
+              build=r.string(); e=r.i32(); f=r.i32()
+              pos=read_v3(r); facing=read_v3(r)
+              g=r.vec(r.i32)
+              inv=r.vecmap(r.i32,lambda:r.vec(lambda:read_ad(r)))
+              mail=r.vec(lambda:read_mail(r))
+              h=r.vec(r.i32)
+              i=r.vecmap(r.i32,lambda:(r.boolean(),r.f64()))
+              j=r.vecmap(r.i32,r.i32)
+              k=r.vecmap(r.i32,r.f64)
+              l=r.vec(r.i32); m=r.vec(r.i32)
+              n=r.vecmap(r.i32,lambda:(r.boolean(),r.f64()))
+              o=r.vecmap(r.i32,r.i32); p=r.vecmap(r.i32,r.i32)
+              q=r.i32(); rr=r.vec(r.i32); s=r.boolean(); t=r.boolean()
+              dzr=read_dzr(r); r.suffix()
+              return {"offset":off,"end_offset":r.p,"length":r.p-off,"version":14,
+                      "build":build,"six_i32_unmapped":ints,"e":e,"f":f,
+                      "position":pos,"facing":facing,"g_count":len(g),
+                      "inventory_groups":[{"id":key,"entries":len(items)} for key,items in inv],
+                      "mail":mail,"h_count":len(h),"i_count":len(i),"j_count":len(j),
+                      "k_count":len(k),"l_count":len(l),"m_count":len(m),"n_count":len(n),
+                      "o_count":len(o),"p_count":len(p),"q":q,"r_count":len(rr),
+                      "s":s,"t":t,"srdzr":dzr,
+                      "next_header_hex":data[r.p:r.p+12].hex()}
+          player_pc=parse_player(pc)
+          player_mobile=parse_player(mob)
+          a,b=scan(pc),scan(mob)
           a,b=scan(pc),scan(mob)
           from collections import Counter,defaultdict
           ca,cb=Counter(x["name"] for x in a),Counter(x["name"] for x in b)
@@ -92,7 +148,7 @@ jobs:
             "pc":{"file":pcname,"size":len(pc),"sha256":hashlib.sha256(pc).hexdigest(),"prefix_hex":pc[:96].hex(),"object_headers":len(a)},
             "mobile":{"file":mobname,"size":len(mob),"sha256":hashlib.sha256(mob).hexdigest(),"prefix_hex":mob[:96].hex(),"object_headers":len(b)},
             "objects":{"pc":a,"mobile":b},
-            "player_head":{"pc":player_pc,"mobile":player_mobile},
+            "player_blocks_parsed":{"pc":player_pc,"mobile":player_mobile},
             "comparison":[{"name":n,"pc_count":ca[n],"mobile_count":cb[n],"pc_versions":va[n],"mobile_versions":vb[n]} for n in names],
             "player_blocks":{
               "pc":[x for x in a if x["name"] in ("SRPL","SRW","SRGAME","SRGSUMM")],
@@ -107,9 +163,9 @@ jobs:
               f.write("OBJECT INVENTORY (occurrence counts and versions)\n")
               for x in report["comparison"]:
                   f.write(f'{x["name"]:16} PC={x["pc_count"]:4} {x["pc_versions"]} | Mobile={x["mobile_count"]:4} {x["mobile_versions"]}\n')
-              f.write("\nVALIDATED PLAYER HEAD (SRPL v14)\n")
-              for label,head in (("PC",player_pc),("MOBILE",player_mobile)):
-                  f.write(label+": "+json.dumps(head,ensure_ascii=False)+"\n")
+              f.write("\nFULLY PARSED PLAYER BLOCK (SRPL v14)\n")
+              for label,player in (("PC",player_pc),("MOBILE",player_mobile)):
+                  f.write(label+": "+json.dumps(player,ensure_ascii=False)+"\n")
               f.write("\nKEY OBJECT OFFSETS\n")
               for label,items in (("PC",report["player_blocks"]["pc"]),("MOBILE",report["player_blocks"]["mobile"])):
                   f.write(label+"\n")
