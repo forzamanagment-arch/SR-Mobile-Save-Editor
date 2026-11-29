@@ -108,4 +108,5 @@ jobs:
           path: |
             save-analysis.txt
             save-analysis.json
+            save.bin
           if-no-files-found: error
