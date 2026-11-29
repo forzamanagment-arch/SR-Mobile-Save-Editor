@@ -2,15 +2,19 @@ package com.srmlmobile.saveeditor
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -18,32 +22,23 @@ import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import rikka.shizuku.Shizuku
 
-/**
- * First conservative PC -> Mobile converter.
- *
- * It keeps the Mobile archive and every Mobile world field intact, replacing only
- * the verified SRPL v14 HP/energy and SRV3 position/facing records.
- * Unknown fields are deliberately not copied.
- */
 class SaveConverterActivity : Activity() {
     companion object {
         private const val PICK_PC = 3101
-        private const val PICK_MOBILE = 3102
-        private const val CREATE_OUTPUT = 3103
         private const val MAX_BYTES = 64 * 1024 * 1024
         private val GAME_SIGNATURE = byteArrayOf(0x06, 0x53, 0x52, 0x47, 0x41, 0x4d, 0x45)
         private val PLAYER_MARKER = byteArrayOf(0x04, 0x53, 0x52, 0x50, 0x4c, 0x0e, 0, 0, 0, 0, 0x30)
         private val V3_MARKER = byteArrayOf(0x04, 0x53, 0x52, 0x56, 0x33, 0x02, 0, 0, 0, 0, 0x30)
+        private const val ACCENT = 0xFF31496E.toInt()
+        private const val PINK = 0xFFFF6B9D.toInt()
+        private const val BG = 0xFF111419.toInt()
+        private const val CARD = 0xFF22272E.toInt()
+        private const val MUTED = 0xFFB1BBC6.toInt()
     }
 
-    private data class ArchiveEntryData(
-        val name: String,
-        val bytes: ByteArray,
-        val time: Long,
-        val comment: String?
-    )
-
+    private data class ArchiveEntryData(val name: String, val bytes: ByteArray, val time: Long, val comment: String?)
     private data class PlayerBlock(
         val start: Int,
         val hp: Int,
@@ -57,231 +52,316 @@ class SaveConverterActivity : Activity() {
     private lateinit var page: LinearLayout
     private lateinit var status: TextView
     private lateinit var pcLabel: TextView
-    private lateinit var mobileLabel: TextView
+    private lateinit var convertButton: Button
     private var pcBytes: ByteArray? = null
-    private var mobileEntries: List<ArchiveEntryData>? = null
-    private var mobilePayloadIndex = -1
-    private var outputBytes: ByteArray? = null
     private var pcName = ""
-    private var mobileName = ""
+    private var templateEntries: List<ArchiveEntryData> = emptyList()
+    private var templatePayloadIndex = -1
+    private val russian: Boolean get() = getSharedPreferences("srml_settings", MODE_PRIVATE).getBoolean("russian", false)
+    private fun tr(en: String, ru: String) = if (russian) ru else en
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        render()
+        try {
+            val raw = assets.open("mobile-template").use { readBounded(it, MAX_BYTES) }
+            templateEntries = readMobileArchive(raw)
+            templatePayloadIndex = templateEntries.indexOfFirst { it.name == "gamesave-sav" }
+            val payload = templateEntries.getOrNull(templatePayloadIndex)?.bytes ?: error("Встроенный шаблон не содержит gamesave-sav")
+            if (gameVersion(payload) != "1.1.1103") error("Встроенный шаблон имеет неподдерживаемую версию Mobile")
+            parsePlayer(payload)
+            render()
+        } catch (e: Exception) {
+            render(tr("The built-in Mobile template could not be loaded: ", "Не удалось загрузить встроенный Mobile-шаблон: ") + (e.message ?: "ошибка"))
+        }
     }
 
     private fun render(message: String? = null) {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(BG)
+            clipToPadding = false
+        }
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(22), dp(20), dp(28))
-            setBackgroundColor(Color.rgb(8, 9, 12))
+            setPadding(dp(18), dp(18), dp(18), dp(30))
+            setBackgroundColor(BG)
         }
         scroll.addView(page)
         setContentView(scroll)
 
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val back = Button(this).apply {
+            text = tr("‹ Back", "‹ Назад")
+            isAllCaps = false
+            textSize = 13f
+            typeface = GameAssets.typeface(this@SaveConverterActivity, true)
+            setTextColor(Color.WHITE)
+            background = rounded(0xFF303944.toInt(), 0xFF536171.toInt(), 22)
+            setOnClickListener { finish() }
+        }
+        top.addView(back, LinearLayout.LayoutParams(dp(104), dp(44)))
+        top.addView(TextView(this).apply {
+            text = tr("SAVE CONVERTER", "КОНВЕРТЕР СОХРАНЕНИЙ")
+            textSize = 11f
+            letterSpacing = 0.09f
+            typeface = GameAssets.typeface(this@SaveConverterActivity, true)
+            setTextColor(MUTED)
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        page.addView(top)
+
         page.addView(TextView(this).apply {
             text = "PC → Mobile"
-            textSize = 26f
+            textSize = 29f
+            typeface = GameAssets.typeface(this@SaveConverterActivity, true)
             setTextColor(Color.WHITE)
-            setPadding(0, 0, 0, dp(8))
+            setPadding(0, dp(18), 0, dp(4))
         })
         page.addView(TextView(this).apply {
-            text = "Перенос проверенных данных игрока из PC-сохранения в мобильный шаблон. Оригинальные файлы не изменяются."
+            text = tr(
+                "Transfer the verified player data into the built-in Mobile save.",
+                "Перенос проверенных данных игрока во встроенный мобильный шаблон."
+            )
             textSize = 14f
-            setTextColor(Color.LTGRAY)
+            typeface = GameAssets.typeface(this@SaveConverterActivity)
+            setTextColor(MUTED)
+            setPadding(0, 0, 0, dp(18))
         })
-        status = TextView(this).apply {
-            text = message ?: "Сначала выбери PC .sav, затем мобильное сохранение."
-            textSize = 14f
-            setTextColor(Color.rgb(190, 205, 220))
-            setPadding(0, dp(16), 0, dp(12))
-        }
-        page.addView(status)
 
-        pcLabel = fileLabel(if (pcBytes == null) "PC: файл не выбран" else "PC: " + pcName)
-        page.addView(pcLabel)
-        button("Выбрать PC-сохранение (.sav)") { pick(PICK_PC) }
-
-        mobileLabel = fileLabel(if (mobileEntries == null) "Mobile: шаблон не выбран" else "Mobile: " + mobileName)
-        val mlp = LinearLayout.LayoutParams(-1, -2)
-        mlp.topMargin = dp(18)
-        page.addView(mobileLabel, mlp)
-        button("Выбрать мобильное сохранение") { pick(PICK_MOBILE) }
-
-        val note = TextView(this).apply {
-            text = "Первая версия переносит только здоровье, энергию, позицию и направление взгляда. Ранчо, существа, инвентарь, прогресс и прочие поля остаются из Mobile-шаблона."
-            textSize = 12f
-            setTextColor(Color.rgb(170, 180, 194))
-            setPadding(dp(12), dp(14), dp(12), dp(14))
-            setBackgroundColor(Color.rgb(28, 34, 43))
-        }
-        val np = LinearLayout.LayoutParams(-1, -2)
-        np.topMargin = dp(18)
-        page.addView(note, np)
-
-        val convert = button("Собрать мобильное сохранение") { convert() }
-        convert.isEnabled = pcBytes != null && mobileEntries != null
-        convert.alpha = if (convert.isEnabled) 1f else 0.45f
-
-        if (outputBytes != null) {
-            button("Экспортировать результат") { createOutput() }
-        }
-        button("Сбросить выбранные файлы") {
-            pcBytes = null
-            mobileEntries = null
-            mobilePayloadIndex = -1
-            outputBytes = null
-            pcName = ""
-            mobileName = ""
-            render("Выбор сброшен. Оригинальные файлы не затронуты.")
-        }
-    }
-
-    private fun fileLabel(value: String): TextView = TextView(this).apply {
-        text = value
-        textSize = 13f
-        setTextColor(Color.WHITE)
-        setPadding(dp(4), dp(8), dp(4), dp(4))
-    }
-
-    private fun button(label: String, action: () -> Unit): Button {
-        val b = Button(this).apply {
-            text = label
-            isAllCaps = false
-            textSize = 14f
+        val templateCard = card()
+        templateCard.addView(TextView(this).apply {
+            text = tr("MOBILE TEMPLATE", "МОБИЛЬНЫЙ ШАБЛОН")
+            textSize = 10f
+            letterSpacing = 0.08f
+            typeface = GameAssets.typeface(this@SaveConverterActivity, true)
+            setTextColor(PINK)
+        })
+        templateCard.addView(TextView(this).apply {
+            text = if (templatePayloadIndex >= 0)
+                tr("Ready · Slime Rancher Mobile 1.1.1103", "Готов · Slime Rancher Mobile 1.1.1103")
+            else tr("Template unavailable", "Шаблон недоступен")
+            textSize = 15f
+            typeface = GameAssets.typeface(this@SaveConverterActivity, true)
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(49, 73, 110))
-            setOnClickListener { action() }
+            setPadding(0, dp(6), 0, 0)
+        })
+        addCard(templateCard)
+
+        val pcCard = card()
+        pcCard.addView(TextView(this).apply {
+            text = tr("PC SAVE", "СОХРАНЕНИЕ PC")
+            textSize = 10f
+            letterSpacing = 0.08f
+            typeface = GameAssets.typeface(this@SaveConverterActivity, true)
+            setTextColor(PINK)
+        })
+        pcLabel = TextView(this).apply {
+            text = if (pcBytes == null) tr("No file selected", "Файл не выбран") else pcName
+            textSize = 14f
+            typeface = GameAssets.typeface(this@SaveConverterActivity, true)
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(7), 0, dp(10))
         }
-        val p = LinearLayout.LayoutParams(-1, dp(48))
-        p.topMargin = dp(8)
-        page.addView(b, p)
-        return b
+        pcCard.addView(pcLabel)
+        val choose = actionButton(tr("Choose PC save (.sav)", "Выбрать PC-сохранение (.sav)"), ACCENT) { pickPc() }
+        pcCard.addView(choose, LinearLayout.LayoutParams(-1, dp(48)))
+        addCard(pcCard)
+
+        val info = card()
+        info.addView(TextView(this).apply {
+            text = tr("TRANSFERRED DATA", "ЧТО ПЕРЕНОСИТСЯ")
+            textSize = 10f
+            letterSpacing = 0.08f
+            typeface = GameAssets.typeface(this@SaveConverterActivity, true)
+            setTextColor(PINK)
+        })
+        info.addView(TextView(this).apply {
+            text = tr(
+                "Health · Energy · Player position · Facing direction\nOther world data remains from the built-in Mobile template.",
+                "Здоровье · Энергия · Положение игрока · Направление взгляда\nОстальные данные мира берутся из встроенного Mobile-шаблона."
+            )
+            textSize = 13f
+            typeface = GameAssets.typeface(this@SaveConverterActivity)
+            setTextColor(MUTED)
+            setPadding(0, dp(7), 0, 0)
+        })
+        addCard(info)
+
+        status = TextView(this).apply {
+            text = message ?: tr("Choose a PC save to begin.", "Выбери PC-сохранение, чтобы начать.")
+            textSize = 13f
+            typeface = GameAssets.typeface(this@SaveConverterActivity)
+            setTextColor(Color.WHITE)
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = rounded(0xFF1F2937.toInt(), 0xFF35465A.toInt(), 18)
+        }
+        val sp = LinearLayout.LayoutParams(-1, -2)
+        sp.topMargin = dp(4)
+        page.addView(status, sp)
+
+        convertButton = actionButton(tr("Convert and install save", "Конвертировать и установить"), PINK) { convert() }
+        convertButton.isEnabled = pcBytes != null && templatePayloadIndex >= 0
+        convertButton.alpha = if (convertButton.isEnabled) 1f else 0.42f
+        val cp = LinearLayout.LayoutParams(-1, dp(52))
+        cp.topMargin = dp(14)
+        page.addView(convertButton, cp)
+
+        val reset = actionButton(tr("Clear selection", "Сбросить выбор"), 0xFF303944.toInt()) {
+            pcBytes = null
+            pcName = ""
+            render(tr("Selection cleared.", "Выбор сброшен."))
+        }
+        val rp = LinearLayout.LayoutParams(-1, dp(44))
+        rp.topMargin = dp(8)
+        page.addView(reset, rp)
     }
 
-    private fun pick(request: Int) {
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(15), dp(14), dp(15), dp(14))
+        background = rounded(CARD, 0xFF414953.toInt(), 20)
+    }
+
+    private fun addCard(view: View) {
+        val p = LinearLayout.LayoutParams(-1, -2)
+        p.bottomMargin = dp(11)
+        page.addView(view, p)
+    }
+
+    private fun actionButton(label: String, color: Int, action: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 14f
+        typeface = GameAssets.typeface(this@SaveConverterActivity, true)
+        setTextColor(Color.WHITE)
+        background = rounded(color, Color.TRANSPARENT, 25)
+        setOnClickListener { action() }
+    }
+
+    private fun rounded(fill: Int, stroke: Int, radius: Int) = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(fill, darken(fill, 0.08f))
+    ).apply {
+        cornerRadius = dp(radius).toFloat()
+        if (stroke != Color.TRANSPARENT) setStroke(dp(1), stroke)
+    }
+
+    private fun darken(color: Int, amount: Float): Int = Color.rgb(
+        (Color.red(color) * (1f - amount)).toInt().coerceAtLeast(0),
+        (Color.green(color) * (1f - amount)).toInt().coerceAtLeast(0),
+        (Color.blue(color) * (1f - amount)).toInt().coerceAtLeast(0)
+    )
+
+    private fun pickPc() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
         }
-        startActivityForResult(intent, request)
+        startActivityForResult(intent, PICK_PC)
     }
 
     @Deprecated("Using document picker result for compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK || data?.data == null) return
-        val uri = data.data!!
+        if (requestCode != PICK_PC || resultCode != RESULT_OK || data?.data == null) return
         try {
-            when (requestCode) {
-                PICK_PC -> {
-                    val raw = readUri(uri)
-                    if (!startsWith(raw, GAME_SIGNATURE)) error("PC-файл не начинается с сигнатуры SRGAME. Нужен исходный .sav, не ZIP.")
-                    val version = gameVersion(raw)
-                    if (version != "1.4.4") error("Поддерживается проверенный формат PC 1.4.4. Обнаружена версия: " + (version ?: "не определена"))
-                    parsePlayer(raw)
-                    pcBytes = raw
-                    pcName = queryName(uri) ?: "PC.sav"
-                    outputBytes = null
-                    render("PC-сохранение проверено: SRGAME, версия 1.4.4, SRPL v14.")
-                }
-                PICK_MOBILE -> {
-                    val raw = readUri(uri)
-                    val archive = readMobileArchive(raw)
-                    val index = archive.indexOfFirst { it.name == "gamesave-sav" }
-                    if (index < 0) error("В архиве отсутствует gamesave-sav.")
-                    val payload = archive[index].bytes
-                    if (!startsWith(payload, GAME_SIGNATURE)) error("Внутренний gamesave-sav не имеет сигнатуры SRGAME.")
-                    val version = gameVersion(payload)
-                    if (version != "1.1.1103") error("Поддерживается проверенный Mobile 1.1.1103. Обнаружена версия: " + (version ?: "не определена"))
-                    parsePlayer(payload)
-                    mobileEntries = archive
-                    mobilePayloadIndex = index
-                    mobileName = queryName(uri) ?: "Mobile save"
-                    outputBytes = null
-                    render("Мобильный шаблон проверен: SRGAME, версия 1.1.1103, SRPL v14. Все его записи будут сохранены.")
-                }
-                CREATE_OUTPUT -> {
-                    val bytes = outputBytes ?: error("Нет подготовленного результата.")
-                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
-                        ?: error("Не удалось сохранить результат.")
-                    status.text = "Готово. Архив мобильного формата сохранён: " + (queryName(uri) ?: "Converted_PC_Save") +
-                        "\\nИсходный PC-файл и мобильный шаблон не изменялись."
-                }
-            }
+            val uri = data.data!!
+            val raw = contentResolver.openInputStream(uri)?.use { readBounded(it, MAX_BYTES) }
+                ?: error("Не удалось открыть выбранный файл")
+            if (!startsWith(raw, GAME_SIGNATURE)) error("Нужен исходный PC .sav с сигнатурой SRGAME, не ZIP.")
+            val version = gameVersion(raw)
+            if (version != "1.4.4") error("Поддерживается PC 1.4.4. Обнаружена версия: " + (version ?: "не определена"))
+            parsePlayer(raw)
+            pcBytes = raw
+            pcName = queryName(uri) ?: "PC.sav"
+            render(tr("PC save verified · version 1.4.4 · SRPL v14", "PC-сохранение проверено · версия 1.4.4 · SRPL v14"))
         } catch (e: Exception) {
-            outputBytes = null
-            render("Ошибка: " + (e.message ?: "не удалось прочитать файл"))
+            pcBytes = null
+            render(tr("Could not read the PC save: ", "Не удалось прочитать PC-сохранение: ") + (e.message ?: "ошибка"))
         }
     }
 
     private fun convert() {
-        try {
-            val source = pcBytes ?: error("Сначала выбери PC-сохранение.")
-            val entries = mobileEntries ?: error("Сначала выбери мобильный шаблон.")
-            if (mobilePayloadIndex !in entries.indices) error("Не найден индекс gamesave-sav.")
-            val sourcePlayer = parsePlayer(source)
-            val target = entries[mobilePayloadIndex].bytes.copyOf()
-            val targetPlayer = parsePlayer(target)
-
-            // Copy only fields whose serialized representation and ordering are verified.
-            putInt(target, targetPlayer.start + 11, sourcePlayer.hp)
-            putInt(target, targetPlayer.start + 15, sourcePlayer.energy)
-            System.arraycopy(source, sourcePlayer.positionOffset, target, targetPlayer.positionOffset, 25)
-            System.arraycopy(source, sourcePlayer.facingOffset, target, targetPlayer.facingOffset, 25)
-
-            // Re-parse the modified target before creating an archive.
-            val check = parsePlayer(target)
-            if (!check.position.contentEquals(sourcePlayer.position) ||
-                !check.facing.contentEquals(sourcePlayer.facing) ||
-                check.hp != sourcePlayer.hp || check.energy != sourcePlayer.energy) {
-                error("Контрольная проверка изменённого блока игрока не пройдена.")
-            }
-
-            val replaced = entries.toMutableList()
-            replaced[mobilePayloadIndex] = replaced[mobilePayloadIndex].copy(bytes = target)
-            outputBytes = writeZip(replaced)
-            status.text = "Конвертация подготовлена.\nPC: HP " + sourcePlayer.hp +
-                ", энергия " + sourcePlayer.energy +
-                "\nПозиция: " + format(sourcePlayer.position) +
-                "\nНаправление: " + format(sourcePlayer.facing) +
-                "\nMobile-шаблон и все остальные его поля сохранены.\n\nРезультат пока экспериментальный. Перед установкой сделай резервную копию мобильного сохранения."
-            if (page.childCount > 0) {
-                button("Экспортировать результат") { createOutput() }
-            }
-        } catch (e: Exception) {
-            status.text = "Конвертация остановлена: " + (e.message ?: "неизвестная ошибка")
-        }
-    }
-
-    private fun createOutput() {
-        val bytes = outputBytes ?: run {
-            status.text = "Сначала выполни конвертацию."
+        val source = pcBytes ?: run { status.text = tr("Choose a PC save first.", "Сначала выбери PC-сохранение."); return }
+        if (templatePayloadIndex !in templateEntries.indices) {
+            status.text = tr("Built-in Mobile template is unavailable.", "Встроенный Mobile-шаблон недоступен.")
             return
         }
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/octet-stream"
-            putExtra(Intent.EXTRA_TITLE, "Converted_PC_Save")
+        try {
+            if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                status.text = tr("Shizuku permission is required.", "Требуется разрешение Shizuku.")
+                return
+            }
+        } catch (_: Throwable) {
+            status.text = tr("Shizuku is not connected.", "Shizuku не подключён.")
+            return
         }
-        startActivityForResult(intent, CREATE_OUTPUT)
+
+        convertButton.isEnabled = false
+        convertButton.alpha = 0.55f
+        status.text = tr("Converting and installing into pt_saves…", "Конвертирую и устанавливаю в pt_saves…")
+        Thread {
+            try {
+                val sourcePlayer = parsePlayer(source)
+                val pcSaveName = gameSaveName(source) ?: error("В PC-сохранении не найдено внутреннее имя мира.")
+                val outputName = pcSaveName.replace("_", "--")
+                if (!outputName.matches(Regex("\\d{14}--\\d+"))) error("Не удалось сформировать имя сохранения для Mobile.")
+
+                val entries = templateEntries.toMutableList()
+                val target = entries[templatePayloadIndex].bytes.copyOf()
+                val targetPlayer = parsePlayer(target)
+                putInt(target, targetPlayer.start + 11, sourcePlayer.hp)
+                putInt(target, targetPlayer.start + 15, sourcePlayer.energy)
+                System.arraycopy(source, sourcePlayer.positionOffset, target, targetPlayer.positionOffset, 25)
+                System.arraycopy(source, sourcePlayer.facingOffset, target, targetPlayer.facingOffset, 25)
+
+                val templateSaveName = gameSaveName(target)
+                    ?: error("Во встроенном шаблоне не найдено внутреннее имя мира.")
+                val renamed = renameInternalSave(target, templateSaveName, outputName)
+                val check = parsePlayer(renamed)
+                if (check.hp != sourcePlayer.hp || check.energy != sourcePlayer.energy ||
+                    !check.position.contentEquals(sourcePlayer.position) ||
+                    !check.facing.contentEquals(sourcePlayer.facing)) {
+                    error("Контрольная проверка перенесённых данных не пройдена.")
+                }
+                if (gameSaveName(renamed) != outputName) error("Внутреннее имя сохранения не прошло проверку.")
+
+                entries[templatePayloadIndex] = entries[templatePayloadIndex].copy(bytes = renamed)
+                val archive = writeZip(entries)
+                ShizukuFileAccess.writeNewConvertedSave(outputName, archive)
+                runOnUiThread {
+                    status.text = tr(
+                        "Successfully converted and installed: $outputName\nLocation: pt_saves\nHP ${sourcePlayer.hp} · Energy ${sourcePlayer.energy}",
+                        "Сохранение успешно конвертировано и установлено: $outputName\nПапка: pt_saves\nЗдоровье ${sourcePlayer.hp} · Энергия ${sourcePlayer.energy}"
+                    )
+                    Toast.makeText(this, tr("Save converted successfully", "Сохранение успешно конвертировано"), Toast.LENGTH_LONG).show()
+                    convertButton.isEnabled = true
+                    convertButton.alpha = 1f
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = tr("Conversion failed: ", "Ошибка конвертации: ") + (e.message ?: "неизвестная ошибка")
+                    convertButton.isEnabled = true
+                    convertButton.alpha = 1f
+                }
+            }
+        }.start()
     }
 
-    private fun readUri(uri: Uri): ByteArray {
-        val out = ByteArrayOutputStream()
-        contentResolver.openInputStream(uri)?.use { input ->
-            val buffer = ByteArray(8192)
-            var total = 0
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                total += n
-                if (total > MAX_BYTES) error("Файл больше 64 МБ.")
-                out.write(buffer, 0, n)
-            }
-        } ?: error("Не удалось открыть выбранный файл.")
-        return out.toByteArray()
+    private fun gameSaveName(data: ByteArray): String? {
+        val text = String(data, Charsets.ISO_8859_1)
+        return Regex("\\d{14}(?:_|--)\\d+").find(text)?.value
+    }
+
+    private fun renameInternalSave(data: ByteArray, oldName: String, newName: String): ByteArray {
+        val source = String(data, Charsets.ISO_8859_1)
+        val occurrences = Regex(Regex.escape(oldName)).findAll(source).count()
+        if (occurrences == 0) error("Внутреннее имя шаблона не найдено для замены.")
+        return source.replace(oldName, newName).toByteArray(Charsets.ISO_8859_1)
     }
 
     private fun readMobileArchive(raw: ByteArray): List<ArchiveEntryData> {
@@ -290,37 +370,20 @@ class SaveConverterActivity : Activity() {
         ZipInputStream(ByteArrayInputStream(raw)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                if (!entry.isDirectory) {
-                    val bytes = readBounded(zip, MAX_BYTES)
-                    if (entry.name == "gamesave-sav") payloadCount++
-                    entries.add(ArchiveEntryData(entry.name, bytes, entry.time, entry.comment))
-                }
+                val bytes = readBounded(zip, MAX_BYTES)
+                if (entry.name == "gamesave-sav") payloadCount++
+                if (!entry.isDirectory) entries.add(ArchiveEntryData(entry.name, bytes, entry.time, entry.comment))
                 zip.closeEntry()
             }
         }
-        if (entries.isEmpty()) error("Выбранный мобильный файл не является ZIP-архивом.")
-        if (payloadCount != 1) error("В архиве должен быть ровно один файл gamesave-sav.")
+        if (payloadCount != 1) error("В мобильном архиве должен быть ровно один gamesave-sav.")
         return entries
-    }
-
-    private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        var total = 0
-        while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            total += n
-            if (total > limit) error("Распакованный файл больше 64 МБ.")
-            out.write(buffer, 0, n)
-        }
-        return out.toByteArray()
     }
 
     private fun writeZip(entries: List<ArchiveEntryData>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
-            for (item in entries) {
+            entries.forEach { item ->
                 val entry = ZipEntry(item.name)
                 if (item.time > 0L) entry.time = item.time
                 if (!item.comment.isNullOrEmpty()) entry.comment = item.comment
@@ -334,75 +397,39 @@ class SaveConverterActivity : Activity() {
 
     private fun parsePlayer(data: ByteArray): PlayerBlock {
         val hits = findAll(data, PLAYER_MARKER)
-        if (hits.size != 1) error("Ожидался ровно один блок SRPL v14, найдено: " + hits.size)
+        if (hits.size != 1) error("Ожидался ровно один блок SRPL v14, найдено: ${hits.size}")
         val start = hits.single()
         var cursor = start + PLAYER_MARKER.size
         if (cursor + 24 > data.size) error("Обрезан заголовок SRPL.")
         val hp = readInt(data, cursor)
         val energy = readInt(data, cursor + 4)
-        cursor += 24 // six i32 fields
+        cursor += 24
         if (cursor >= data.size) error("Отсутствует длина строки сборки.")
         val buildLength = data[cursor].toInt() and 0xff
         cursor += 1
-        if (buildLength !in 1..32 || cursor + buildLength + 8 + 50 > data.size) {
-            error("Некорректная строка сборки или обрезанный SRPL.")
-        }
-        cursor += buildLength
-        cursor += 8 // two i32 fields after build
+        if (buildLength !in 1..32 || cursor + buildLength + 58 > data.size) error("Некорректная строка сборки SRPL.")
+        cursor += buildLength + 8
         val positionOffset = cursor
         validateV3(data, positionOffset)
         val facingOffset = positionOffset + 25
         validateV3(data, facingOffset)
         val position = readVector(data, positionOffset)
         val facing = readVector(data, facingOffset)
-        if (position.any { it.isNaN() || it.isInfinite() || kotlin.math.abs(it) > 10000f }) {
-            error("Координаты игрока выходят за допустимый диапазон.")
-        }
-        if (facing.any { it.isNaN() || it.isInfinite() || kotlin.math.abs(it) > 10000f }) {
-            error("Некорректное направление взгляда.")
-        }
-        if (hp !in 0..1000000 || energy !in 0..1000000) error("Некорректные значения HP/энергии.")
+        if (position.any { it.isNaN() || it.isInfinite() || kotlin.math.abs(it) > 10000f }) error("Некорректные координаты игрока.")
+        if (facing.any { it.isNaN() || it.isInfinite() || kotlin.math.abs(it) > 10000f }) error("Некорректное направление взгляда.")
+        if (hp !in 0..1000000 || energy !in 0..1000000) error("Некорректные HP/энергия.")
         return PlayerBlock(start, hp, energy, positionOffset, facingOffset, position, facing)
     }
 
     private fun validateV3(data: ByteArray, offset: Int) {
         if (offset < 0 || offset + 25 > data.size) error("SRV3 выходит за границы файла.")
-        for (i in V3_MARKER.indices) if (data[offset + i] != V3_MARKER[i]) {
-            error("Ожидался SRV3 v2 в блоке игрока.")
-        }
-        if (data[offset + 23] != 0.toByte() || data[offset + 24] != 0x40.toByte()) {
-            error("Некорректный завершающий маркер SRV3.")
-        }
+        for (i in V3_MARKER.indices) if (data[offset + i] != V3_MARKER[i]) error("Ожидался SRV3 v2.")
+        if (data[offset + 23] != 0.toByte() || data[offset + 24] != 0x40.toByte()) error("Некорректный конец SRV3.")
     }
 
     private fun readVector(data: ByteArray, offset: Int): FloatArray {
-        val buffer = ByteBuffer.wrap(data, offset + V3_MARKER.size, 12).order(ByteOrder.LITTLE_ENDIAN)
-        return floatArrayOf(buffer.float, buffer.float, buffer.float)
-    }
-
-    private fun gameVersion(data: ByteArray): String? {
-        val head = String(data, 0, minOf(data.size, 512), Charsets.ISO_8859_1)
-        return Regex("\\b\\d+\\.\\d+\\.\\d+\\b").find(head)?.value
-    }
-
-    private fun findAll(data: ByteArray, pattern: ByteArray): List<Int> {
-        val found = mutableListOf<Int>()
-        if (pattern.isEmpty() || data.size < pattern.size) return found
-        for (i in 0..(data.size - pattern.size)) {
-            var match = true
-            for (j in pattern.indices) if (data[i + j] != pattern[j]) {
-                match = false
-                break
-            }
-            if (match) found.add(i)
-        }
-        return found
-    }
-
-    private fun startsWith(data: ByteArray, pattern: ByteArray): Boolean {
-        if (data.size < pattern.size) return false
-        for (i in pattern.indices) if (data[i] != pattern[i]) return false
-        return true
+        val b = ByteBuffer.wrap(data, offset + V3_MARKER.size, 12).order(ByteOrder.LITTLE_ENDIAN)
+        return floatArrayOf(b.float, b.float, b.float)
     }
 
     private fun readInt(data: ByteArray, offset: Int): Int =
@@ -412,8 +439,38 @@ class SaveConverterActivity : Activity() {
         ByteBuffer.wrap(data, offset, 4).order(ByteOrder.LITTLE_ENDIAN).putInt(value)
     }
 
-    private fun format(values: FloatArray): String =
-        values.joinToString(", ") { String.format(java.util.Locale.US, "%.3f", it) }
+    private fun gameVersion(data: ByteArray): String? =
+        Regex("\\b\\d+\\.\\d+\\.\\d+\\b").find(String(data, 0, minOf(data.size, 512), Charsets.ISO_8859_1))?.value
+
+    private fun startsWith(data: ByteArray, pattern: ByteArray): Boolean {
+        if (data.size < pattern.size) return false
+        return pattern.indices.all { data[it] == pattern[it] }
+    }
+
+    private fun findAll(data: ByteArray, pattern: ByteArray): List<Int> {
+        val found = mutableListOf<Int>()
+        if (pattern.isEmpty() || data.size < pattern.size) return found
+        for (i in 0..data.size - pattern.size) {
+            var match = true
+            for (j in pattern.indices) if (data[i + j] != pattern[j]) { match = false; break }
+            if (match) found.add(i)
+        }
+        return found
+    }
+
+    private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            total += n
+            if (total > limit) error("Файл больше 64 МБ.")
+            out.write(buffer, 0, n)
+        }
+        return out.toByteArray()
+    }
 
     private fun queryName(uri: Uri): String? {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -424,6 +481,4 @@ class SaveConverterActivity : Activity() {
         }
         return null
     }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 }
