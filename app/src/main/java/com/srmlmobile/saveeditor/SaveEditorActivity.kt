@@ -283,7 +283,7 @@ class SaveEditorActivity : Activity() {
     }
 
     private fun find7ZeeLevelOffset(data: ByteArray, playerStart: Int): Int? {
-        val ranchPrefix = byteArrayOf(0x04, 0x53, 0x52, 0x52, 0x41, 0x4e, 0x43, 0x48)
+        val ranchPrefix = byteArrayOf(0x07, 0x53, 0x52, 0x52, 0x41, 0x4e, 0x43, 0x48) // SRRANCH v7
         val ranchStart = findAllInRange(data, ranchPrefix, playerStart + PLAYER_MARKER.size, data.size)
             .firstOrNull() ?: return null
         val key = byteArrayOf(0xB8.toByte(), 0x0B, 0x00, 0x00) // SRPL.j key 3000
