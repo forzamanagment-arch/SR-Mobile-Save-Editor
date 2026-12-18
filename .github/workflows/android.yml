@@ -61,9 +61,20 @@ jobs:
       - name: Build debug APK and run unit tests
         run: gradle assembleDebug testDebugUnitTest lintDebug
 
+      - name: Print all Android Lint errors
+        if: always()
+        run: |
+          REPORT="app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt"
+          if [ -f "$REPORT" ]; then
+            grep -n -B 3 -A 5 "Error:" "$REPORT" || cat "$REPORT"
+          else
+            echo "Lint text report was not generated."
+          fi
+
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: SRML-Game-Tools-0.2-Glasmio-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          if-no-files-found: warn
