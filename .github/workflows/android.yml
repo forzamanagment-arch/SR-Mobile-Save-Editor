@@ -26,7 +26,7 @@ jobs:
       - name: Download and unpack official game UI resources
         run: |
           mkdir -p app/src/main/assets/game-icons app/src/main/assets/fonts app/src/main/assets/interface-icons
-          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/IconsInterface.zip' -o /tmp/sr-interface-icons.zip
+          curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/IconsInterface.zip' -o /tmp/sr-interface-icons.zip
           unzip -oq /tmp/sr-interface-icons.zip -d app/src/main/assets/interface-icons
           mkdir -p app/src/main/assets/interface-icons/Icons
           curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/BackupTurquoiseIcon.FIXED.png' -o app/src/main/assets/interface-icons/Icons/BackupTurquoiseIcon.FIXED.png
