@@ -1,6 +1,7 @@
 package com.srmlmobile.saveeditor
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -28,7 +29,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-class SaveEditorActivity : Activity() {
+class SaveEditorActivity : ComponentActivity() {
     companion object {
         private const val PICK_SAVE = 1001
         private const val CREATE_SAVE = 1002
@@ -104,6 +105,9 @@ class SaveEditorActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { cancelEditing() }
+        })
         val stage = intent.getStringExtra("stage_path")
         remoteTargetPath = intent.getStringExtra("target_path")
         backupPath = intent.getStringExtra("backup_path")
@@ -867,8 +871,6 @@ class SaveEditorActivity : Activity() {
             status.text = "Изменения не сохранены: ${e.message ?: "проверь введённые значения"}"
         }
     }
-
-    override fun onBackPressed() { cancelEditing() }
 
     private fun cancelEditing() {
         // The original file remains in pt_saves untouched until Save changes is pressed.
