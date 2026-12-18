@@ -40,8 +40,17 @@ import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.glass.GlassSurface
 import io.github.neoruaa.glasmio.glass.GlasmioBackdropHost
+import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
+import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
+import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
+import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.ui.GlasmioMenu
+import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
+import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
 import io.github.neoruaa.glasmio.ui.GlasmioSearchBar
 import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioSlider
@@ -88,6 +97,10 @@ private fun GlasmioShowcaseScreen() {
             var query by remember { mutableStateOf(TextFieldValue()) }
             var searching by remember { mutableStateOf(false) }
             var selectedMode by remember { mutableIntStateOf(1) }
+            var menuExpanded by remember { mutableStateOf(false) }
+            var favorite by remember { mutableStateOf(false) }
+            var showAlert by remember { mutableStateOf(false) }
+            var showSheet by remember { mutableStateOf(false) }
 
             Column(
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)
@@ -149,7 +162,77 @@ private fun GlasmioShowcaseScreen() {
                     }
                 }
 
-                ShowcaseSection("03 / INPUT & SEARCH", "Поля, поиск и интерактивное редактирование")
+                ShowcaseSection("03 / MOTION & OVERLAYS", "Морфинг меню, нативный alert и интерактивный sheet")
+                GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        GlasmioMenu(
+                            expanded = menuExpanded,
+                            onExpandedChange = { menuExpanded = it },
+                            itemCount = 2,
+                            anchor = { open ->
+                                GlasmioIconButton(onClick = open) {
+                                    SfIcon("ellipsis", "Actions")
+                                }
+                            },
+                        ) { menuBackdrop, close ->
+                            GlasmioMenuItem(
+                                "Favorite",
+                                { favorite = !favorite; close() },
+                                systemName = "heart",
+                                backdrop = menuBackdrop,
+                            )
+                            GlasmioMenuItem(
+                                "Close menu",
+                                { close() },
+                                systemName = "xmark",
+                                backdrop = menuBackdrop,
+                            )
+                        }
+                        Text(
+                            if (favorite) "Элемент добавлен в избранное" else "Меню Glasmio с morph-анимацией",
+                            color = Color(0xFFD4DCE8), fontSize = 12.sp,
+                        )
+                        GlasmioButton(onClick = { showAlert = true }) {
+                            Text("Показать Glasmio Alert")
+                        }
+                        GlasmioButton(onClick = { showSheet = true }) {
+                            Text("Открыть Liquid Sheet")
+                        }
+                    }
+                }
+                GlasmioAlertDialog(
+                    visible = showAlert,
+                    title = "Демонстрация Glasmio",
+                    onDismissRequest = { showAlert = false },
+                    buttons = listOf(
+                        GlasmioAlertButtonSpec(
+                            "Отмена",
+                            { showAlert = false },
+                            role = GlasmioAlertButtonRole.Cancel,
+                        ),
+                        GlasmioAlertButtonSpec("Понятно", { showAlert = false }),
+                    ),
+                )
+                GlasmioBottomSheet(
+                    visible = showSheet,
+                    skipPartiallyExpanded = false,
+                    onDismissRequest = { showSheet = false },
+                    topBar = { GlasmioSheetTopToolbar(title = "Liquid Sheet") },
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Native sheet presentation", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Здесь демонстрируются стеклянная подложка, detents, сопротивление перетаскиванию и передача жеста прокрутке.",
+                            color = Color(0xFFD4DCE8), fontSize = 13.sp, lineHeight = 19.sp,
+                        )
+                        GlasmioButton(onClick = { showSheet = false }) { Text("Закрыть") }
+                    }
+                }
+
+                ShowcaseSection("04 / INPUT & SEARCH", "Поля, поиск и интерактивное редактирование")
                 GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         GlasmioTextField(value = fieldValue, onValueChange = { fieldValue = it }, placeholder = "Название")
@@ -165,7 +248,7 @@ private fun GlasmioShowcaseScreen() {
                     }
                 }
 
-                ShowcaseSection("04 / LIBRARY COVERAGE", "Компоненты, которые будут задействованы в экранах приложения")
+                ShowcaseSection("05 / LIBRARY COVERAGE", "Компоненты, которые будут задействованы в экранах приложения")
                 GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         CatalogLine("Glass renderer", "Regular / Clear materials, backdrop, refraction, blur, shadows, highlights")
