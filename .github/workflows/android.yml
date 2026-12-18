@@ -16,6 +16,9 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
       - name: Install Android 37.1 toolchain
         run: |
           sdkmanager "platforms;android-37-ext1" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
