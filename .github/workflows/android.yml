@@ -29,12 +29,12 @@ jobs:
           curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/IconsInterface.zip' -o /tmp/sr-interface-icons.zip
           unzip -oq /tmp/sr-interface-icons.zip -d app/src/main/assets/interface-icons
           mkdir -p app/src/main/assets/interface-icons/Icons
-          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/BackupTurquoiseIcon.FIXED.png' -o app/src/main/assets/interface-icons/Icons/BackupTurquoiseIcon.FIXED.png
-          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/HomeIcon.png' -o app/src/main/assets/interface-icons/Icons/HomeIcon.png
-          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/Icons.zip' -o /tmp/sr-icons.zip
-          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/newicons.zip' -o /tmp/sr-new-icons.zip
-          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/PLORTGold.webp' -o app/src/main/assets/game-icons/PLORTGold.webp
-          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/Font.Nunito.Full-ver.zip' -o /tmp/sr-fonts.zip
+          curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/BackupTurquoiseIcon.FIXED.png' -o app/src/main/assets/interface-icons/Icons/BackupTurquoiseIcon.FIXED.png
+          curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/HomeIcon.png' -o app/src/main/assets/interface-icons/Icons/HomeIcon.png
+          curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/Icons.zip' -o /tmp/sr-icons.zip
+          curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/newicons.zip' -o /tmp/sr-new-icons.zip
+          curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/PLORTGold.webp' -o app/src/main/assets/game-icons/PLORTGold.webp
+          curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/Font.Nunito.Full-ver.zip' -o /tmp/sr-fonts.zip
           unzip -q /tmp/sr-icons.zip -d app/src/main/assets/game-icons
           unzip -oq /tmp/sr-new-icons.zip -d app/src/main/assets/game-icons
           unzip -q /tmp/sr-fonts.zip -d app/src/main/assets/fonts
@@ -45,7 +45,7 @@ jobs:
       - name: Download built-in Mobile save template
         run: |
           mkdir -p app/src/main/assets
-          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SR-Mobile-Save-Editor/releases/download/Ftt/20261127004012--0' -o app/src/main/assets/mobile-template
+          curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SR-Mobile-Save-Editor/releases/download/Ftt/20261127004012--0' -o app/src/main/assets/mobile-template
           test -s app/src/main/assets/mobile-template
           echo "Bundled Mobile template: $(stat -c%s app/src/main/assets/mobile-template) bytes"
 
@@ -59,10 +59,10 @@ jobs:
           gradle-version: '9.6.0'
 
       - name: Build debug APK and run unit tests
-        run: gradle assembleDebug testDebugUnitTest lintDebug
+        run: gradle assembleDebug testDebugUnitTest
 
       - name: Verify APK package, archive and signature
-        if: success()
+        if: always()
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
@@ -71,6 +71,9 @@ jobs:
           grep -q "package: name='com.srmlmobile.saveeditor'" /tmp/apk-badging.txt
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$APK"
           sha256sum "$APK"
+
+      - name: Run Android Lint
+        run: gradle lintDebug
 
       - name: Print all Android Lint errors
         if: always()
