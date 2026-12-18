@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -54,6 +53,9 @@ class MainActivity : ComponentActivity() {
                         startActivity(Intent(this, SaveAnalyzerActivity::class.java))
                     },
                     onOpenBackups = { openLegacy() },
+                    onOpenShowcase = {
+                        startActivity(Intent(this, GlasmioShowcaseActivity::class.java))
+                    },
                 )
             }
         }
@@ -72,6 +74,7 @@ private fun HomeScreen(
     onOpenConverter: () -> Unit,
     onOpenAnalyzer: () -> Unit,
     onOpenBackups: () -> Unit,
+    onOpenShowcase: () -> Unit,
 ) {
     val background = Brush.linearGradient(
         listOf(Color(0xFF080B12), Color(0xFF111827), Color(0xFF090B11))
@@ -174,6 +177,25 @@ private fun HomeScreen(
                             Text("BACKUP CENTER", color = Color(0xFFB7CBE7), fontSize = 10.sp, letterSpacing = 1.4.sp)
                             Text("Резервные копии", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
                             Text("Создание, восстановление и управление", color = Color(0xFFCFD6E2), fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                        }
+                        Text("›", color = Color.White, fontSize = 28.sp)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                GlassSurface(
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenShowcase,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("GLASMIO / LAB", color = Color(0xFFB7CBE7), fontSize = 10.sp, letterSpacing = 1.4.sp)
+                            Text("Showcase эффектов", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
+                            Text("Материалы, эффекты и интерактивные компоненты", color = Color(0xFFCFD6E2), fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                         }
                         Text("›", color = Color.White, fontSize = 28.sp)
                     }
