@@ -45,7 +45,7 @@ jobs:
       - name: Download built-in Mobile save template
         run: |
           mkdir -p app/src/main/assets
-          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Ftt/20261127004012--0' -o app/src/main/assets/mobile-template
+          curl -L --fail --retry 3 'https://github.com/forzamanagment-arch/SR-Mobile-Save-Editor/releases/download/Ftt/20261127004012--0' -o app/src/main/assets/mobile-template
           test -s app/src/main/assets/mobile-template
           echo "Bundled Mobile template: $(stat -c%s app/src/main/assets/mobile-template) bytes"
 
