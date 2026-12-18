@@ -1,6 +1,7 @@
 package com.srmlmobile.saveeditor;
 
 import android.app.Activity;
+import androidx.activity.OnBackPressedCallback;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
@@ -92,6 +93,18 @@ public class LegacyMainActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (selectedPage == 0 && homeMode != 0) {
+                    homeMode = 0;
+                    setPage(0);
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                }
+            }
+        });
         AppLog.i(this,"APP","Started Android="+android.os.Build.VERSION.SDK_INT+", device="+android.os.Build.MODEL+", version="+BuildConfig.VERSION_NAME);
         Shizuku.addRequestPermissionResultListener(permissionListener);
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener);
@@ -991,11 +1004,6 @@ public class LegacyMainActivity extends Activity {
         Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,AppLog.read(this));
         startActivity(Intent.createChooser(i,"Поделиться журналом"));
     }
-    @Override public void onBackPressed(){
-        if(selectedPage==0&&homeMode!=0){homeMode=0;setPage(0);return;}
-        super.onBackPressed();
-    }
-
     @Override protected void onDestroy(){
         Shizuku.removeRequestPermissionResultListener(permissionListener);
         Shizuku.removeBinderReceivedListener(binderReceivedListener);
