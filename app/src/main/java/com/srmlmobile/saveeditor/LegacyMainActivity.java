@@ -1,6 +1,7 @@
 package com.srmlmobile.saveeditor;
 
-import android.app.Activity;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
@@ -43,7 +44,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import rikka.shizuku.Shizuku;
 
-public class LegacyMainActivity extends Activity {
+public class LegacyMainActivity extends ComponentActivity {
     private static final int REQUEST_CODE=4201;
     private static final int MAX_FILE_BYTES=64*1024*1024;
     private static final int TEAL=Color.rgb(49,73,110);
@@ -92,6 +93,7 @@ public class LegacyMainActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        installBackHandler();
 
         AppLog.i(this,"APP","Started Android="+android.os.Build.VERSION.SDK_INT+", device="+android.os.Build.MODEL+", version="+BuildConfig.VERSION_NAME);
         Shizuku.addRequestPermissionResultListener(permissionListener);
@@ -104,13 +106,19 @@ public class LegacyMainActivity extends Activity {
         }
     }
 
-    @Override public void onBackPressed() {
-        if (selectedPage == 0 && homeMode != 0) {
-            homeMode = 0;
-            setPage(0);
-            return;
-        }
-        super.onBackPressed();
+    private void installBackHandler() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (selectedPage == 0 && homeMode != 0) {
+                    homeMode = 0;
+                    setPage(0);
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                }
+            }
+        });
     }
 
     private void buildUi(){
