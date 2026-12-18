@@ -45,6 +45,12 @@ dependencies {
     implementation 'androidx.compose.foundation:foundation:1.12.1'
     implementation 'androidx.compose.material3:material3:1.4.0'
 
+    // All published Glasmio modules are included explicitly. The UI rebuild
+    // must not silently fall back to a partial glass-only integration.
+    implementation 'io.github.neoruaa.glasmio:glasmio-core:0.1.7'
+    implementation 'io.github.neoruaa.glasmio:glasmio-glass:0.1.7'
+    implementation 'io.github.neoruaa.glasmio:glasmio-ui:0.1.7'
     implementation 'io.github.neoruaa.glasmio:glasmio-scaffold:0.1.7'
     implementation 'io.github.neoruaa.glasmio:glasmio-preference:0.1.7'
+    implementation 'io.github.neoruaa.glasmio:glasmio-icons:0.1.7'
 }
