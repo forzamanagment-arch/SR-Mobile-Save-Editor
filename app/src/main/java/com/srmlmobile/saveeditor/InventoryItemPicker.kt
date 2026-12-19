@@ -1,0 +1,243 @@
+package com.srmlmobile.saveeditor
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.glass.GlassEmphasis
+import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.preference.GlasmioGroupedList
+import io.github.neoruaa.glasmio.ui.GlasmioButton
+import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
+import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import io.github.neoruaa.glasmio.ui.GlasmioTextField
+
+internal data class InventorySlotDraft(
+    val id: Long? = null,
+    val count: String = "",
+)
+
+@Composable
+internal fun InventoryItemPickerDialog(
+    currentId: Long,
+    currentCount: Long,
+    waterOnly: Boolean,
+    russian: Boolean,
+    onDismiss: () -> Unit,
+    onSelect: (Long, Long) -> Unit,
+) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("All") }
+    var selectedId by remember(currentId) { mutableLongStateOf(currentId) }
+    var countText by remember(currentCount) { mutableStateOf(currentCount.toString()) }
+    val categories = if (waterOnly) listOf("All") else
+        listOf("All", "Food", "Plorts", "Resources", "Fashion", "Ornaments", "Other")
+    val filteredItems = remember(query, category, waterOnly, russian) {
+        ItemCatalog.names.keys.sorted().filter { id ->
+            val allowed = if (waterOnly) id == 48L || id == 113L
+                else ItemCatalog.isAllowedInRegularSlot(id)
+            val nameRu = ItemCatalog.displayName(id)
+            val nameEn = ItemCatalog.localizedName(id, false)
+            val normalizedQuery = query.trim().lowercase()
+            val matchesQuery = normalizedQuery.isEmpty() ||
+                id.toString().contains(normalizedQuery) ||
+                nameRu.lowercase().contains(normalizedQuery) ||
+                nameEn.lowercase().contains(normalizedQuery)
+            val matchesCategory = when (category) {
+                "Food" -> id in setOf(8L, 9L, 16L, 17L, 18L, 19L, 20L, 26L, 27L, 28L, 29L, 49L, 50L, 68L, 69L, 70L, 71L, 88L, 100L, 148L, 149L, 165L)
+                "Plorts" -> nameRu.contains("плорт", true) || nameEn.contains("plort", true)
+                "Resources" -> id in 11000L..11999L
+                "Fashion" -> id in 12000L..12099L
+                "Ornaments" -> id in 14000L..14999L
+                "Other" -> id !in setOf(8L, 9L, 16L, 17L, 18L, 19L, 20L, 26L, 27L, 28L, 29L, 49L, 50L, 68L, 69L, 70L, 71L, 88L, 100L, 148L, 149L, 165L) &&
+                    !(nameRu.contains("плорт", true) || nameEn.contains("plort", true)) &&
+                    id !in 11000L..11999L && id !in 12000L..12099L && id !in 14000L..14999L
+                else -> true
+            }
+            allowed && matchesQuery && matchesCategory
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth(0.94f)
+                .heightIn(max = 720.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(GlasmioTheme.colors.elevatedBackground)
+                .border(1.dp, GlasmioTheme.colors.separator, RoundedCornerShape(28.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        if (waterOnly) if (russian) "Выбор воды" else "Choose water" else if (russian) "Выбор предмета" else "Choose an item",
+                        fontWeight = FontWeight.SemiBold,
+                        color = GlasmioTheme.colors.content,
+                    )
+                    Text(
+                        if (russian) "ID выбранного предмета: $selectedId" else "Selected item ID: $selectedId",
+                        color = GlasmioTheme.colors.secondaryContent,
+                    )
+                }
+                GlasmioButton(onClick = onDismiss, size = GlasmioButtonSize.Small) {
+                    SfIcon("xmark", null)
+                }
+            }
+
+            GlasmioTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = if (russian) "Поиск по названию или ID" else "Search by name or ID",
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (!waterOnly) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    categories.forEach { label ->
+                        GlasmioButton(
+                            onClick = { category = label },
+                            size = GlasmioButtonSize.Small,
+                            emphasis = if (category == label) GlassEmphasis.Prominent else GlassEmphasis.Regular,
+                        ) {
+                            Text(
+                                when (label) {
+                                    "All" -> if (russian) "Все" else "All"
+                                    "Food" -> if (russian) "Еда" else "Food"
+                                    "Plorts" -> "Plorts"
+                                    "Resources" -> if (russian) "Ресурсы" else "Resources"
+                                    "Fashion" -> if (russian) "Мода" else "Fashion"
+                                    "Ornaments" -> if (russian) "Украшения" else "Ornaments"
+                                    else -> if (russian) "Другое" else "Other"
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                contentPadding = PaddingValues(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(filteredItems, key = { it }) { id ->
+                    val name = ItemCatalog.localizedName(id, russian)
+                    val bitmap = remember(id) {
+                        GameAssets.icon(context, *ItemCatalog.iconHints(id).toTypedArray())?.asImageBitmap()
+                    }
+                    val selected = selectedId == id
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (selected) GlasmioTheme.colors.prominentContainer.copy(alpha = 0.16f) else GlasmioTheme.colors.container)
+                            .border(
+                                1.dp,
+                                if (selected) GlasmioTheme.colors.accent else GlasmioTheme.colors.separator,
+                                RoundedCornerShape(16.dp),
+                            )
+                            .clickable { selectedId = id }
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        if (bitmap != null) {
+                            Image(bitmap, contentDescription = name, modifier = Modifier.size(52.dp))
+                        } else {
+                            Box(
+                                Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(GlasmioTheme.colors.elevatedBackground),
+                                contentAlignment = Alignment.Center,
+                            ) { SfIcon("shippingbox", null) }
+                        }
+                        Text(
+                            name,
+                            color = GlasmioTheme.colors.content,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            minLines = 2,
+                        )
+                        Text("ID: $id", color = GlasmioTheme.colors.secondaryContent)
+                    }
+                }
+            }
+
+            if (filteredItems.isEmpty()) {
+                Text(
+                    if (russian) "Ничего не найдено" else "No items found",
+                    color = GlasmioTheme.colors.secondaryContent,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(if (russian) "Количество" else "Quantity", color = GlasmioTheme.colors.secondaryContent)
+                GlasmioTextField(
+                    value = countText,
+                    onValueChange = { value -> countText = value.filter(Char::isDigit).take(10) },
+                    placeholder = "0",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                GlasmioButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    size = GlasmioButtonSize.Large,
+                ) { Text(if (russian) "Отмена" else "Cancel") }
+                GlasmioButton(
+                    onClick = {
+                        val count = countText.toLongOrNull()
+                        if (count != null && count in 0L..4294967295L &&
+                            (if (waterOnly) selectedId == 48L || selectedId == 113L else ItemCatalog.isAllowedInRegularSlot(selectedId))
+                        ) {
+                            onSelect(selectedId, count)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    size = GlasmioButtonSize.Large,
+                    emphasis = GlassEmphasis.Prominent,
+                    enabled = countText.toLongOrNull() in 0L..4294967295L &&
+                        (if (waterOnly) selectedId == 48L || selectedId == 113L else ItemCatalog.isAllowedInRegularSlot(selectedId)),
+                ) { Text(if (russian) "Выбрать" else "Select") }
+            }
+        }
+    }
+}
