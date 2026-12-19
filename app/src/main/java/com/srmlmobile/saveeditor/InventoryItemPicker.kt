@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -28,8 +29,10 @@ import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
-import io.github.neoruaa.glasmio.ui.GlasmioListRow
-import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.ui.GlasmioSearchBar
+import io.github.neoruaa.glasmio.ui.GlasmioSlider
+import kotlin.math.roundToInt
 
 internal data class InventorySlotDraft(
     val id: Long? = null,
@@ -46,19 +49,20 @@ internal fun InventoryItemPickerDialog(
     onSelect: (Long, Long) -> Unit,
 ) {
     val context = LocalContext.current
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(TextFieldValue("")) }
+    var searchActive by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf("All") }
     var selectedId by remember(currentId) { mutableLongStateOf(currentId) }
-    var countText by remember(currentCount) { mutableStateOf(currentCount.toString()) }
+    var countValue by remember(currentCount) { mutableFloatStateOf(currentCount.coerceIn(0L, 10_000L).toFloat()) }
     val categories = if (waterOnly) listOf("All") else
         listOf("All", "Food", "Plorts", "Resources", "Fashion", "Ornaments", "Other")
-    val filteredItems = remember(query, category, waterOnly, russian) {
+    val filteredItems = remember(query.text, category, waterOnly, russian) {
         ItemCatalog.names.keys.sorted().filter { id ->
-            val allowed = if (waterOnly) id == 48L || id == 113L
+            val allowed = if (waterOnly) id == 0L || id == 48L || id == 113L
                 else ItemCatalog.isAllowedInRegularSlot(id)
             val nameRu = ItemCatalog.displayName(id)
             val nameEn = ItemCatalog.localizedName(id, false)
-            val normalizedQuery = query.trim().lowercase()
+            val normalizedQuery = query.text.trim().lowercase()
             val matchesQuery = normalizedQuery.isEmpty() ||
                 id.toString().contains(normalizedQuery) ||
                 nameRu.lowercase().contains(normalizedQuery) ||
@@ -104,15 +108,27 @@ internal fun InventoryItemPickerDialog(
                         color = GlasmioTheme.colors.secondaryContent,
                     )
                 }
-                GlasmioButton(onClick = onDismiss, size = GlasmioButtonSize.Small) {
-                    SfIcon("xmark", null)
+                GlasmioIconButton(
+                    onClick = onDismiss,
+                    size = 38.dp,
+                    emphasis = GlassEmphasis.Regular,
+                ) {
+                    SfIcon("chevron.left", null, size = 19.dp)
                 }
             }
 
-            GlasmioTextField(
-                value = query,
-                onValueChange = { query = it },
+            GlasmioSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                active = searchActive,
+                onActiveChange = { searchActive = it },
+                onClose = {
+                    searchActive = false
+                    query = TextFieldValue("")
+                },
+                onSearch = { searchActive = true },
                 placeholder = if (russian) "Поиск по названию или ID" else "Search by name or ID",
+                closeContentDescription = if (russian) "Закрыть поиск" else "Close search",
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -178,10 +194,10 @@ internal fun InventoryItemPickerDialog(
                                 Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
                                     .background(GlasmioTheme.colors.elevatedBackground),
                                 contentAlignment = Alignment.Center,
-                            ) { SfIcon("shippingbox", null) }
+                            ) { SfIcon(if (id == 0L) "shippingbox" else "questionmark", null) }
                         }
                         Text(
-                            name,
+                            if (id == 0L) if (russian) "Пусто" else "Empty" else name,
                             color = GlasmioTheme.colors.content,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             textAlign = TextAlign.Center,
@@ -202,39 +218,44 @@ internal fun InventoryItemPickerDialog(
                 )
             }
 
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(if (russian) "Количество" else "Quantity", color = GlasmioTheme.colors.secondaryContent)
-                GlasmioTextField(
-                    value = countText,
-                    onValueChange = { value -> countText = value.filter(Char::isDigit).take(10) },
-                    placeholder = "0",
-                    modifier = Modifier.weight(1f),
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (russian) "Количество" else "Quantity",
+                        color = GlasmioTheme.colors.secondaryContent,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        countValue.roundToInt().toString(),
+                        color = GlasmioTheme.colors.content,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                GlasmioSlider(
+                    value = countValue,
+                    onValueChange = { countValue = it.roundToInt().toFloat() },
+                    valueRange = 0f..10_000f,
+                    modifier = Modifier.fillMaxWidth(),
+                    isContinuous = true,
                 )
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
                 GlasmioButton(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                     size = GlasmioButtonSize.Large,
                 ) { Text(if (russian) "Отмена" else "Cancel") }
                 GlasmioButton(
-                    onClick = {
-                        val count = countText.toLongOrNull()
-                        if (count != null && count in 0L..4294967295L &&
-                            (if (waterOnly) selectedId == 48L || selectedId == 113L else ItemCatalog.isAllowedInRegularSlot(selectedId))
-                        ) {
-                            onSelect(selectedId, count)
-                        }
-                    },
+                    onClick = { onSelect(selectedId, countValue.roundToInt().toLong()) },
                     modifier = Modifier.weight(1f),
                     size = GlasmioButtonSize.Large,
                     emphasis = GlassEmphasis.Prominent,
-                    enabled = (countText.toLongOrNull()?.let { it in 0L..4294967295L } == true) &&
-                        (if (waterOnly) selectedId == 48L || selectedId == 113L else ItemCatalog.isAllowedInRegularSlot(selectedId)),
+                    enabled = if (waterOnly) selectedId == 0L || selectedId == 48L || selectedId == 113L
+                    else selectedId == 0L || ItemCatalog.isAllowedInRegularSlot(selectedId),
                 ) { Text(if (russian) "Выбрать" else "Select") }
             }
         }
