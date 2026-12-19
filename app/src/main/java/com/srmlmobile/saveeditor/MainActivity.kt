@@ -937,7 +937,7 @@ private fun StatDraftCard(
                 value = value,
                 onValueChange = onValueChange,
                 placeholder = placeholder,
-                modifier = Modifier.fillMaxWidth().padding(start = 31.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
