@@ -26,6 +26,7 @@ internal data class CatalogEntry(
 internal object SaveCatalogApi {
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 45_000
+    private const val MAX_PUBLICATION_BYTES = 4_5 * 1024 * 1024
 
     fun isConfigured(): Boolean = BuildConfig.CATALOG_API_BASE_URL.startsWith("https://")
 
@@ -39,7 +40,10 @@ internal object SaveCatalogApi {
         photoMime: String?,
     ): CatalogPublishResult {
         require(isConfigured()) { "Каталог ещё не подключён к серверу" }
-        require(saveBytes.size <= 10 * 1024 * 1024) { "Файл превышает 10 МБ" }
+        require(saveBytes.isNotEmpty()) { "Файл сохранения пуст" }
+        require(saveBytes.size + (photoBytes?.size ?: 0) <= MAX_PUBLICATION_BYTES) {
+            "Общий размер сохранения и фотографии не должен превышать 4,5 МБ"
+        }
         require(!fileName.lowercase().endsWith(".sav")) { "Файлы .sav не принимаются" }
         require(customTags.size <= 2) { "Можно добавить не более двух тегов" }
 
@@ -62,7 +66,6 @@ internal object SaveCatalogApi {
         body.write(saveBytes)
         body.write("\r\n".toByteArray())
         if (photoBytes != null) {
-            require(photoBytes.size <= 1024 * 1024) { "Фотография превышает 1 МБ" }
             val mime = photoMime ?: "application/octet-stream"
             val ext = when (mime) {
                 "image/png" -> "png"
@@ -125,7 +128,7 @@ internal object SaveCatalogApi {
                     ?: "Ошибка скачивания ($status)")
             }
             val bytes = connection.inputStream.use { it.readBytes() }
-            require(bytes.size <= 10 * 1024 * 1024) { "Скачанный файл превышает 10 МБ" }
+            require(bytes.size <= MAX_PUBLICATION_BYTES) { "Скачанный файл превышает 4,5 МБ" }
             return bytes
         } finally {
             connection.disconnect()
@@ -144,7 +147,7 @@ internal object SaveCatalogApi {
             val status = connection.responseCode
             if (status !in 200..299) error("Не удалось загрузить обложку ($status)")
             val bytes = connection.inputStream.use { it.readBytes() }
-            require(bytes.size <= 1024 * 1024) { "Обложка превышает 1 МБ" }
+            require(bytes.size <= MAX_PUBLICATION_BYTES) { "Обложка превышает допустимый размер" }
             return bytes
         } finally {
             connection.disconnect()
