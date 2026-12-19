@@ -58,7 +58,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 private val SfProDisplay = FontFamily(
     Font(R.font.sfpro_regular, FontWeight.Normal),
     Font(R.font.sfpro_medium, FontWeight.Medium),
-    Font(R.font.sfpro_semibold, FontWeight.SemiBold),
+    Font(R.font.sfpro_medium, FontWeight.SemiBold),
     Font(R.font.sfpro_bold, FontWeight.Bold),
     Font(R.font.sfpro_ultralight_italic, FontWeight.ExtraLight, FontStyle.Italic),
     Font(R.font.sfpro_thin_italic, FontWeight.Thin, FontStyle.Italic),
