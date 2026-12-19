@@ -1,0 +1,19 @@
+{
+  "name": "srml-save-catalog",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:apply": "wrangler d1 execute srml-save-catalog --remote --file=./schema.sql",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20261219.0",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.52.0"
+  }
+}
