@@ -5,6 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavHeaderMotion
+import io.github.neoruaa.glasmio.ui.GlasmioNavigationBarStyle
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -155,10 +163,13 @@ class MainActivity : ComponentActivity() {
 private fun MainShell(
     dark: Boolean, copy: Copy, selectedLanguage: String,
     onDarkChange: (Boolean) -> Unit, onLanguageChange: (String) -> Unit,
+    state: LazyListState, modifier: Modifier,
 ) {
     var selectedTab by remember { mutableStateOf(HOME) }
+    var searchReturnTab by remember { mutableStateOf(HOME) }
     var openedSave by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf(TextFieldValue("")) }
+    var searchSourceBounds by remember { mutableStateOf<Rect?>(null) }
     var newbucks by remember { mutableStateOf("12500") }
     var health by remember { mutableStateOf("100") }
     var energy by remember { mutableStateOf("100") }
@@ -170,91 +181,220 @@ private fun MainShell(
     var slot4 by remember { mutableStateOf("") }
     var water by remember { mutableStateOf("5") }
 
+    val pageListState = rememberLazyListState()
+    val collapseProgress = rememberGlasmioHeaderCollapseState(pageListState)
+    val scrollEdgeProgress = rememberGlasmioHeaderScrollEdgeState(pageListState)
+    val headerScrollState = remember(collapseProgress, scrollEdgeProgress) {
+        GlasmioHeaderScrollState(
+            collapseProgress = { collapseProgress.value },
+            scrollEdgeProgress = { scrollEdgeProgress.value },
+        )
+    }
+    val navigationScrollState = rememberGlasmioNavigationScrollState(
+        scrollState = pageListState,
+        enabled = selectedTab != SEARCH,
+    )
     val navigationBackdrop = rememberLayerBackdrop()
-    val compactProgress = remember { mutableFloatStateOf(0f) }
-    val scrollHintProgress = remember { mutableFloatStateOf(0f) }
-    val tabs = remember(copy, selectedTab) {
+    val headerMotion = remember { GlasmioNavHeaderMotion("root") }
+    val searchTransition = rememberGlasmioSearchTransition(selectedTab == SEARCH)
+    val searchMorph = searchTransition.progressState.value.coerceIn(0f, 1f)
+
+    val bottomBarStyle = glasmioNavigationBarStyle()
+    val bottomSafeInsets = WindowInsets.navigationBars.union(
+        WindowInsets.displayCutout.only(WindowInsetsSides.Bottom),
+    )
+    val bottomBarInsets = if (bottomBarStyle == GlasmioNavigationBarStyle.Horizontal) {
+        bottomSafeInsets.only(WindowInsetsSides.Bottom)
+    } else bottomSafeInsets
+    val bottomBarMargin = glasmioNavigationBarBottomMargin(bottomBarInsets)
+    val bottomContentPadding = bottomBarInsets.asPaddingValues().calculateBottomPadding() +
+        bottomBarStyle.surfaceHeight + bottomBarMargin
+
+    val tabs = remember(copy) {
         listOf(
-            GlasmioTabItem(HOME, copy.home, if (selectedTab == HOME) SfSymbol.HouseFilled else SfSymbol.House),
+            GlasmioTabItem(HOME, copy.home, SfSymbol.House),
             GlasmioTabItem(EDITOR, copy.editor, SfSymbol.SquareStack),
             GlasmioTabItem(BACKUPS, copy.backups, SfSymbol.Download),
             GlasmioTabItem(SETTINGS, copy.settings, SfSymbol.Gearshape),
         )
     }
-    val title = when (selectedTab) {
-        EDITOR -> if (openedSave) "Demo Ranch · Slot 1" else copy.editor
-        BACKUPS -> copy.backups
-        SETTINGS -> copy.settings
-        SEARCH -> copy.search
+    val title = when {
+        openedSave -> "Demo Ranch · Slot 1"
+        selectedTab == EDITOR -> copy.editor
+        selectedTab == BACKUPS -> copy.backups
+        selectedTab == SETTINGS -> copy.settings
+        selectedTab == SEARCH -> copy.search
         else -> "SRML Game Tools"
     }
 
-    GlasmioScaffold(
-        modifier = Modifier.fillMaxSize(),
-        edgeBlur = true,
-        containerColor = if (dark) BackgroundDark else BackgroundLight,
-        topBar = {
-            GlasmioTopBar(
-                title = title,
-                style = GlasmioTopBarStyle.LargeTitle,
-                navigation = if (selectedTab == EDITOR && openedSave) ({
-                    GlasmioIconButton(onClick = { openedSave = false }) {
-                        SfIcon("chevron.left", "Back")
-                    }
-                }) else null,
-                actions = {
-                    GlasmioIconButton(onClick = { onDarkChange(!dark) }) {
-                        SfIcon(if (dark) "sun.max" else "moon", "Toggle appearance")
-                    }
-                },
-            )
+    GlasmioFloatingSearch(
+        active = selectedTab == SEARCH,
+        query = searchQuery,
+        onQueryChange = { searchQuery = it },
+        onSearch = { searchQuery = TextFieldValue(it) },
+        onDismiss = {
+            selectedTab = searchReturnTab
+            searchQuery = TextFieldValue("")
         },
-        bottomBar = {
-            if (selectedTab != SEARCH) {
-                GlasmioBackdropProvider(navigationBackdrop) {
-                    GlasmioTabBar(
-                        items = tabs,
-                        selectedKey = selectedTab,
-                        onSelected = { selectedTab = it; openedSave = false },
-                        onReselect = { selectedTab = it; openedSave = false },
-                        onSearchClick = { selectedTab = SEARCH; openedSave = false },
-                        searchKey = SEARCH_KEY,
-                        searchLabel = copy.search,
-                        backdrop = navigationBackdrop,
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = GlasmioAdaptiveNavigationDefaults.PortraitLayoutSideMargin)
-                            .glasmioNavigationScrollHint(scrollHintProgress)
-                            .windowInsetsPadding(WindowInsets.navigationBars),
-                    )
-                }
+        placeholder = copy.searchHint,
+        cancelLabel = if (selectedLanguage == "Russian") "Отмена" else "Cancel",
+        modifier = Modifier.fillMaxSize(),
+        autoFocus = true,
+        backdrop = navigationBackdrop,
+        handleBack = true,
+        transition = searchTransition,
+        sourceBoundsInWindow = searchSourceBounds,
+        results = { resultPadding ->
+            SearchResultsPage(resultPadding, copy, searchQuery.text) { destination ->
+                selectedTab = destination
+                openedSave = false
+                searchQuery = TextFieldValue("")
             }
         },
-    ) { scaffoldPadding ->
-        when (selectedTab) {
-            EDITOR -> if (openedSave) {
-                SaveDetailPage(
-                    padding = pagePadding(scaffoldPadding), copy = copy,
-                    newbucks = newbucks, onNewbucks = { newbucks = it },
-                    health = health, onHealth = { health = it },
-                    energy = energy, onEnergy = { energy = it },
-                    keys = keys, onKeys = { keys = it },
-                    clubLevel = clubLevel, onClubLevel = { clubLevel = it },
-                    slots = listOf(slot1, slot2, slot3, slot4, water),
-                    onSlotChange = { index, value ->
-                        when(index) { 0 -> slot1=value; 1 -> slot2=value; 2 -> slot3=value; 3 -> slot4=value; 4 -> water=value }
-                    },
-            ) } else SavesPage(pagePadding(scaffoldPadding), copy) { openedSave = true }
-            BACKUPS -> BackupsPage(pagePadding(scaffoldPadding), copy)
-            SETTINGS -> SettingsPage(pagePadding(scaffoldPadding), dark, copy, selectedLanguage, onDarkChange, onLanguageChange)
-            SEARCH -> SearchPage(pagePadding(scaffoldPadding), copy, searchQuery, { searchQuery = it }) { selectedTab = it }
-            else -> HomePage(pagePadding(scaffoldPadding), copy)
+    ) {
+        GlasmioNavigationScaffold(
+            modifier = Modifier.fillMaxSize(),
+            motion = headerMotion,
+            contentBackdrop = navigationBackdrop,
+            header = {
+                val appearanceAction = GlasmioHeaderAction(
+                    key = "appearance.toggle",
+                    visualKey = if (dark) "sun.max" else "moon",
+                    contentDescription = if (dark) "Light appearance" else "Dark appearance",
+                    onClick = { onDarkChange(!dark) },
+                ) {
+                    SfIcon(if (dark) "sun.max" else "moon", null)
+                }
+                val leading = if (openedSave) {
+                    listOf(
+                        GlasmioHeaderGroup(
+                            key = "navigation",
+                            actions = listOf(
+                                GlasmioHeaderAction(
+                                    key = "navigation.back",
+                                    visualKey = "chevron.left",
+                                    contentDescription = "Back",
+                                    onClick = { openedSave = false },
+                                ) { SfIcon("chevron.left", null) },
+                            ),
+                        ),
+                    )
+                } else emptyList()
+                GlasmioHeaderSpec(
+                    title = title,
+                    leading = leading,
+                    trailing = listOf(GlasmioHeaderGroup("primary", listOf(appearanceAction))),
+                    scrollState = headerScrollState,
+                )
+            },
+            bottomBar = {
+                if (selectedTab != SEARCH || searchMorph > 0f) {
+                    Box(
+                        Modifier.align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = 1f - searchMorph
+                                val scale = 1f - 0.08f * searchMorph
+                                scaleX = scale
+                                scaleY = scale
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
+                            },
+                    ) {
+                        GlasmioBackdropProvider(navigationBackdrop) {
+                            GlasmioNavigationBarWithTrailingItem(
+                                items = tabs,
+                                trailingItem = GlasmioTabItem(SEARCH, copy.search, SfSymbol.Search),
+                                selectedKey = selectedTab,
+                                onSelected = { key ->
+                                    if (key == SEARCH) {
+                                        searchReturnTab = selectedTab
+                                        selectedTab = SEARCH
+                                    } else {
+                                        selectedTab = key
+                                        openedSave = false
+                                    }
+                                },
+                                onReselect = { key ->
+                                    if (key == SEARCH) {
+                                        searchReturnTab = selectedTab
+                                        selectedTab = SEARCH
+                                    } else {
+                                        selectedTab = key
+                                        openedSave = false
+                                    }
+                                },
+                                onExpand = navigationScrollState::expand,
+                                compactProgress = navigationScrollState.compactProgress,
+                                style = bottomBarStyle,
+                                detachTrailingItem = true,
+                                backdrop = navigationBackdrop,
+                                onItemBoundsChanged = { key, bounds ->
+                                    if (key == SEARCH) searchSourceBounds = bounds
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(
+                                        horizontal = if (bottomBarStyle == GlasmioNavigationBarStyle.Horizontal) {
+                                            GlasmioAdaptiveNavigationDefaults.HorizontalLayoutSideMargin
+                                        } else GlasmioAdaptiveNavigationDefaults.PortraitLayoutSideMargin,
+                                    )
+                                    .padding(bottom = bottomBarMargin)
+                                    .glasmioNavigationScrollHint(navigationScrollState.scrollHintProgress)
+                                    .windowInsetsPadding(bottomBarInsets),
+                            )
+                        }
+                    }
+                }
+            },
+        ) { scaffoldPadding ->
+            Box(
+                Modifier.fillMaxSize()
+                    .nestedScroll(navigationScrollState.nestedScrollConnection),
+            ) {
+                val padding = pagePadding(scaffoldPadding, bottomContentPadding)
+                when (selectedTab) {
+                    EDITOR -> if (openedSave) {
+                        SaveDetailPage(
+                            padding = padding, copy = copy,
+                            newbucks = newbucks, onNewbucks = { newbucks = it },
+                            health = health, onHealth = { health = it },
+                            energy = energy, onEnergy = { energy = it },
+                            keys = keys, onKeys = { keys = it },
+                            clubLevel = clubLevel, onClubLevel = { clubLevel = it },
+                            slots = listOf(slot1, slot2, slot3, slot4, water),
+                            onSlotChange = { index, value ->
+                                when (index) {
+                                    0 -> slot1 = value
+                                    1 -> slot2 = value
+                                    2 -> slot3 = value
+                                    3 -> slot4 = value
+                                    4 -> water = value
+                                }
+                            },
+                            state = pageListState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else SavesPage(
+                        padding, copy, pageListState, Modifier.fillMaxSize(),
+                    ) { openedSave = true }
+                    BACKUPS -> BackupsPage(padding, copy, pageListState, Modifier.fillMaxSize())
+                    SETTINGS -> SettingsPage(
+                        padding, dark, copy, selectedLanguage, onDarkChange, onLanguageChange,
+                        pageListState, Modifier.fillMaxSize(),
+                    )
+                    SEARCH -> SearchLandingPage(padding, copy, pageListState, Modifier.fillMaxSize()) { destination ->
+                        selectedTab = destination
+                    }
+                    else -> HomePage(padding, copy, pageListState, Modifier.fillMaxSize())
+                }
+                GlasmioPageTitle("root")
+            }
         }
     }
 }
 
 @Composable
-private fun HomePage(padding: PaddingValues, copy: Copy) {
-    GlasmioListPage(contentPadding = padding) {
+private fun HomePage(padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier) {
+    GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -292,16 +432,9 @@ private fun HomePage(padding: PaddingValues, copy: Copy) {
 }
 
 @Composable
-private fun SavesPage(padding: PaddingValues, copy: Copy, onOpen: () -> Unit) {
+private fun SavesPage(padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier, onOpen: () -> Unit) {
     GlasmioListPage(contentPadding = padding) {
-        item { Spacer(Modifier.height(8.dp)) }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(copy.saves, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text(copy.savesHint, fontSize = 16.sp, color = Color(0xFF8E8E93))
-            }
-        }
-        item { Spacer(Modifier.height(16.dp)) }
+        item { Spacer(Modifier.height(14.dp)) }
         item {
             GlasmioGroupedList {
                 GlasmioListRow(
@@ -331,6 +464,7 @@ private fun SaveDetailPage(
     keys: String, onKeys: (String) -> Unit,
     clubLevel: String, onClubLevel: (String) -> Unit,
     slots: List<String>, onSlotChange: (Int, String) -> Unit,
+    state: LazyListState, modifier: Modifier,
 ) {
     GlasmioListPage(contentPadding = padding) {
         item { Spacer(Modifier.height(8.dp)) }
@@ -342,19 +476,23 @@ private fun SaveDetailPage(
         }
         item { Spacer(Modifier.height(14.dp)) }
         item {
-            GlasmioGroupedList {
-                GlasmioListRow(title = copy.newbucks, showTopSeparator = false, systemName = "dollarsign.circle", adjustment = {
-                    GlasmioTextField(value = newbucks, onValueChange = onNewbucks, placeholder = "0")
-                })
-                GlasmioListRow(title = copy.health, systemName = "heart", adjustment = {
-                    GlasmioTextField(value = health, onValueChange = onHealth, placeholder = "100")
-                })
-                GlasmioListRow(title = copy.energy, systemName = "bolt", adjustment = {
-                    GlasmioTextField(value = energy, onValueChange = onEnergy, placeholder = "100")
-                })
-                GlasmioListRow(title = copy.keys, systemName = "key", adjustment = {
-                    GlasmioTextField(value = keys, onValueChange = onKeys, placeholder = "0")
-                })
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                GlasmioGroupedList {
+                    GlasmioListRow(title = copy.newbucks, showTopSeparator = false, systemName = "dollarsign.circle", adjustment = {
+                        GlasmioTextField(value = newbucks, onValueChange = onNewbucks, placeholder = "0")
+                    })
+                    GlasmioListRow(title = copy.keys, systemName = "key", adjustment = {
+                        GlasmioTextField(value = keys, onValueChange = onKeys, placeholder = "0")
+                    })
+                }
+                GlasmioGroupedList {
+                    GlasmioListRow(title = copy.health, showTopSeparator = false, systemName = "heart", adjustment = {
+                        GlasmioTextField(value = health, onValueChange = onHealth, placeholder = "100")
+                    })
+                    GlasmioListRow(title = copy.energy, systemName = "bolt", adjustment = {
+                        GlasmioTextField(value = energy, onValueChange = onEnergy, placeholder = "100")
+                    })
+                }
             }
         }
         item { Spacer(Modifier.height(22.dp)) }
@@ -399,7 +537,7 @@ private fun SaveDetailPage(
 }
 
 @Composable
-private fun BackupsPage(padding: PaddingValues, copy: Copy) {
+private fun BackupsPage(padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier) {
     GlasmioListPage(contentPadding = padding) {
         item { Spacer(Modifier.height(8.dp)) }
         item {
@@ -479,61 +617,75 @@ private fun SettingsPage(
 }
 
 @Composable
-private fun SearchPage(
-    padding: PaddingValues, copy: Copy, query: TextFieldValue,
-    onQuery: (TextFieldValue) -> Unit, onNavigate: (String) -> Unit,
+private fun SearchLandingPage(
+    padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier,
+    onNavigate: (String) -> Unit,
 ) {
-    val entries = listOf(
-        Triple(copy.home, "Shizuku connection", HOME),
-        Triple(copy.editor, copy.savesHint, EDITOR),
-        Triple(copy.backups, copy.backupsHint, BACKUPS),
-        Triple(copy.settings, copy.language, SETTINGS),
-    ).filter { query.text.isBlank() || (it.first + it.second).contains(query.text, ignoreCase = true) }
+    GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
+        item { Spacer(Modifier.height(8.dp)) }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow(copy.home, subtitle = copy.shizuku, systemName = "house", showTopSeparator = false, onClick = { onNavigate(HOME) })
+                GlasmioListRow(copy.editor, subtitle = copy.savesHint, systemName = "square.stack", onClick = { onNavigate(EDITOR) })
+                GlasmioListRow(copy.backups, subtitle = copy.backupsHint, systemName = "arrow.down.doc", onClick = { onNavigate(BACKUPS) })
+                GlasmioListRow(copy.settings, subtitle = copy.language, systemName = "gearshape", onClick = { onNavigate(SETTINGS) })
+            }
+        }
+    }
+}
 
-    GlasmioFloatingSearch(
-        active = true,
-        query = query,
-        onQueryChange = onQuery,
-        onSearch = { onQuery(TextFieldValue(it)) },
-        onDismiss = { onNavigate(HOME) },
-        placeholder = copy.searchHint,
-        cancelLabel = "Cancel",
-        modifier = Modifier.fillMaxSize(),
-        autoFocus = true,
-        handleBack = true,
-        results = { resultPadding ->
-            GlasmioListPage(contentPadding = resultPadding) {
-                if (entries.isEmpty()) {
-                    item {
-                        Text(
-                            copy.searchEmpty,
-                            color = Color(0xFF8E8E93),
-                            modifier = Modifier.padding(12.dp),
+@Composable
+private fun SearchResultsPage(
+    padding: PaddingValues, copy: Copy, query: String, onNavigate: (String) -> Unit,
+) {
+    val entries = remember(query, copy) {
+        listOf(
+            Triple(copy.home, copy.shizuku, HOME),
+            Triple(copy.editor, copy.savesHint, EDITOR),
+            Triple(copy.backups, copy.backupsHint, BACKUPS),
+            Triple(copy.settings, copy.language, SETTINGS),
+        ).filter { query.isBlank() || (it.first + it.second).contains(query, ignoreCase = true) }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize()
+            .glasmioHorizontalEdgeToEdge()
+            .consumeWindowInsets(padding),
+        contentPadding = PaddingValues(
+            start = 22.dp,
+            top = padding.calculateTopPadding() + 72.dp,
+            end = 22.dp,
+            bottom = padding.calculateBottomPadding(),
+        ),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        if (entries.isEmpty()) {
+            item {
+                Text(
+                    copy.searchEmpty,
+                    color = Color(0xFF8E8E93),
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        } else {
+            item {
+                GlasmioGroupedList {
+                    entries.forEachIndexed { index, entry ->
+                        GlasmioListRow(
+                            title = entry.first,
+                            subtitle = entry.second,
+                            showTopSeparator = index == 0,
+                            onClick = { onNavigate(entry.third) },
+                            leading = { SfIcon("magnifyingglass", null) },
+                            trailing = { SfIcon("chevron.right", null) },
                         )
-                    }
-                } else {
-                    item {
-                        GlasmioGroupedList {
-                            entries.forEachIndexed { index, entry ->
-                                GlasmioListRow(
-                                    title = entry.first,
-                                    subtitle = entry.second,
-                                    showTopSeparator = index == 0,
-                                    onClick = { onNavigate(entry.third) },
-                                    leading = { SfIcon("magnifyingglass", null) },
-                                    trailing = { SfIcon("chevron.right", null) },
-                                )
-                            }
-                        }
                     }
                 }
             }
-        },
-        content = {},
-    )
+        }
+    }
 }
 
-private fun pagePadding(padding: PaddingValues) = PaddingValues(
+private fun pagePadding(padding: PaddingValues, bottomContentPadding: androidx.compose.ui.unit.Dp) = PaddingValues(
     start = 22.dp, top = padding.calculateTopPadding() + 14.dp,
-    end = 22.dp, bottom = padding.calculateBottomPadding() + 28.dp,
+    end = 22.dp, bottom = bottomContentPadding + 28.dp,
 )
