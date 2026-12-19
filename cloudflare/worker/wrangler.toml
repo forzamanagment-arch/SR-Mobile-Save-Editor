@@ -1,0 +1,15 @@
+name = "srml-save-catalog"
+main = "src/index.ts"
+compatibility_date = "2026-12-19"
+
+[[r2_buckets]]
+binding = "SAVES"
+bucket_name = "srml-saves"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "srml-save-catalog"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+ALLOWED_ORIGIN = "*"
