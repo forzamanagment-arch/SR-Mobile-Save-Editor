@@ -26,6 +26,7 @@ interface Env {
 }
 const MAX_SAVE = 10 * 1024 * 1024;
 const MAX_PHOTO = 1 * 1024 * 1024;
+const MAX_MULTIPART_BODY = 12 * 1024 * 1024;
 const MAX_EXPANDED = 24 * 1024 * 1024;
 const encoder = new TextEncoder();
 
@@ -48,6 +49,32 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   const copy = new Uint8Array(bytes.length);
   copy.set(bytes);
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", copy.buffer)));
+}
+async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint8Array> {
+  const declared = Number(request.headers.get("content-length") || "0");
+  if (declared > maxBytes) throw new Error("Размер запроса превышает 12 МБ");
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("Размер запроса превышает 12 МБ");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
+  return body;
 }
 function safeText(value: FormDataEntryValue | null, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -171,7 +198,14 @@ async function handle(request: Request, env: Env, origin: string): Promise<Respo
 
   if (url.pathname === "/api/publish" && request.method === "POST") {
     let form: FormData;
-    try { form = await request.formData(); } catch { return json({ error: "Некорректная multipart-загрузка" }, 400, origin); }
+    try {
+      const boundedBody = await readBoundedBody(request, MAX_MULTIPART_BODY);
+      const boundedRequest = new Request(request.url, { method: "POST", headers: request.headers, body: boundedBody });
+      form = await boundedRequest.formData();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Некорректная multipart-загрузка";
+      return json({ error: message }, message.includes("12 МБ") ? 413 : 400, origin);
+    }
     const file = form.get("file");
     if (!(file instanceof File)) return json({ error: "Добавь файл сохранения" }, 400, origin);
     const title = safeText(form.get("title"), 80);
