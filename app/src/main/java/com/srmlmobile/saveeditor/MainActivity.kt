@@ -527,9 +527,9 @@ private fun MainShell(
                             onConnect = ::requestShizuku,
                         )
                     }
-                    GlasmioPageTitle(route)
                 }
                 }
+                GlasmioPageTitle(activeHeaderKey)
             }
         }
     }
@@ -697,6 +697,32 @@ private fun SaveDetailPage(
             onSelect = { id, count ->
                 onSlotChange(index, InventorySlotDraft(id, count.toString()))
                 pickerSlot = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun StatDraftCard(
+    label: String,
+    icon: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String,
+) {
+    GlasmioGroupedList(modifier = modifier) {
+        GlasmioListRow(
+            title = label,
+            showTopSeparator = false,
+            systemName = icon,
+            adjustment = {
+                GlasmioTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    placeholder = placeholder,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             },
         )
     }
