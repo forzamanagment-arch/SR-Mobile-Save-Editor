@@ -70,6 +70,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import io.github.neoruaa.glasmio.ui.GlasmioOptionRow
 import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioTabBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
@@ -820,15 +821,27 @@ private fun SaveDetailPage(
                         if (itemId == null || itemId == 0L) null
                         else GameAssets.icon(context, *ItemCatalog.iconHints(itemId).toTypedArray())?.asImageBitmap()
                     }
-                    GlasmioListRow(
-                        title = if (index == 4) "Water (L)" else "Slot " + (index + 1),
-                        subtitle = if (itemId == null || itemId == 0L) itemName else itemName + "  ·  ID " + itemId + "  ·  " + (if (index == 4) slot.count.ifBlank { "0" } + " L" else "×" + slot.count.ifBlank { "0" }),
+                    GlasmioOptionRow(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)
+                            .clickable { pickerSlot = index },
+                        bodySizing = Modifier.heightIn(min = 68.dp),
+                        contentAlpha = 1f,
                         showTopSeparator = index > 0,
                         leading = {
                             if (itemBitmap != null) Image(itemBitmap, contentDescription = itemName, modifier = Modifier.size(28.dp))
                             else SfIcon(if (index == 4) "drop" else "shippingbox", null)
                         },
-                        onClick = { pickerSlot = index },
+                        labels = {
+                            Text(
+                                if (index == 4) "Water (L)" else "Slot " + (index + 1),
+                                color = GlasmioTheme.colors.content,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                if (itemId == null || itemId == 0L) itemName else itemName + "  ·  ID " + itemId + "  ·  " + (if (index == 4) slot.count.ifBlank { "0" } + " L" else "×" + slot.count.ifBlank { "0" }),
+                                color = GlasmioTheme.colors.secondaryContent,
+                            )
+                        },
                         trailing = { SfIcon("chevron.right", null) },
                     )
                 }
