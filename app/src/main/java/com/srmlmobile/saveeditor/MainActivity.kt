@@ -317,7 +317,10 @@ private fun MainShell(
         save: SaveSlot, title: String, description: String, tags: List<String>,
         photoBytes: ByteArray?, photoMime: String?,
     ) {
-        if (!requireShizuku()) return
+        if (!shizukuConnected) {
+            Toast.makeText(context, "Connect Shizuku on the Home tab first", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!SaveCatalogApi.isConfigured()) {
             catalogError = "Сервер каталога ещё не настроен."
             return
