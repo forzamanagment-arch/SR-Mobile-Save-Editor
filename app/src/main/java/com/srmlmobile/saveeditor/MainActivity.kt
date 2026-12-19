@@ -40,6 +40,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
+import io.github.neoruaa.glasmio.ui.GlasmioTabBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import io.github.neoruaa.glasmio.ui.GlasmioTopBar
@@ -211,30 +212,20 @@ private fun MainShell(
         bottomBar = {
             if (selectedTab != SEARCH) {
                 GlasmioBackdropProvider(navigationBackdrop) {
-                    Row(
+                    GlasmioTabBar(
+                        items = tabs,
+                        selectedKey = selectedTab,
+                        onSelected = { selectedTab = it; openedSave = false },
+                        onReselect = { selectedTab = it; openedSave = false },
+                        onSearchClick = { selectedTab = SEARCH; openedSave = false },
+                        searchKey = SEARCH_KEY,
+                        searchLabel = copy.search,
+                        backdrop = navigationBackdrop,
                         modifier = Modifier.fillMaxWidth()
                             .padding(horizontal = GlasmioAdaptiveNavigationDefaults.PortraitLayoutSideMargin)
                             .glasmioNavigationScrollHint(scrollHintProgress)
                             .windowInsetsPadding(WindowInsets.navigationBars),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        GlasmioNavigationBar(
-                            items = tabs,
-                            selectedKey = selectedTab,
-                            onSelected = { selectedTab = it; openedSave = false },
-                            onReselect = { selectedTab = it; openedSave = false },
-                            onExpand = {},
-                            compactProgress = compactProgress,
-                            compactSize = 44.dp,
-                            style = GlasmioNavigationBarStyle.Portrait,
-                            backdrop = navigationBackdrop,
-                            modifier = Modifier.weight(1f),
-                        )
-                        GlasmioIconButton(onClick = { selectedTab = SEARCH; openedSave = false }) {
-                            SfIcon("magnifyingglass", copy.search)
-                        }
-                    }
+                    )
                 }
             }
         },
