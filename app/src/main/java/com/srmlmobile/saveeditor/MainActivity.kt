@@ -213,11 +213,7 @@ private fun MainShell(
     var energy by remember { mutableStateOf("") }
     var keys by remember { mutableStateOf("") }
     var clubLevel by remember { mutableStateOf("") }
-    var slot1 by remember { mutableStateOf("") }
-    var slot2 by remember { mutableStateOf("") }
-    var slot3 by remember { mutableStateOf("") }
-    var slot4 by remember { mutableStateOf("") }
-    var water by remember { mutableStateOf("") }
+    var slotDrafts by remember { mutableStateOf(List(5) { InventorySlotDraft() }) }
 
     val permissionListener = remember(activity) {
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -471,11 +467,16 @@ private fun MainShell(
                 }
             },
         ) { scaffoldPadding ->
-            Box(
-                Modifier.fillMaxSize()
-                    .nestedScroll(navigationScrollState.nestedScrollConnection),
-            ) {
-                val padding = pagePadding(scaffoldPadding, bottomContentPadding)
+            GlasmioPageBody(
+                contentPadding = pagePadding(scaffoldPadding, bottomContentPadding),
+                topBarBlurProgress = { scrollEdgeProgress.value },
+                modifier = Modifier.fillMaxSize(),
+            ) { pageBodyPadding ->
+                Box(
+                    Modifier.fillMaxSize()
+                        .nestedScroll(navigationScrollState.nestedScrollConnection),
+                ) {
+                val padding = pageBodyPadding
                 AnimatedContent(
                     targetState = activeHeaderKey,
                     transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(420)) },
@@ -489,15 +490,9 @@ private fun MainShell(
                             energy = energy, onEnergy = { energy = it },
                             keys = keys, onKeys = { keys = it },
                             clubLevel = clubLevel, onClubLevel = { clubLevel = it },
-                            slots = listOf(slot1, slot2, slot3, slot4, water),
+                            slots = slotDrafts,
                             onSlotChange = { index, value ->
-                                when (index) {
-                                    0 -> slot1 = value
-                                    1 -> slot2 = value
-                                    2 -> slot3 = value
-                                    3 -> slot4 = value
-                                    4 -> water = value
-                                }
+                                slotDrafts = slotDrafts.toMutableList().also { it[index] = value }
                             },
                             state = pageListState,
                             modifier = Modifier.fillMaxSize(),
@@ -515,7 +510,7 @@ private fun MainShell(
                         ) { save ->
                             selectedSave = save
                             newbucks = ""; health = ""; energy = ""; keys = ""; clubLevel = ""
-                            slot1 = ""; slot2 = ""; slot3 = ""; slot4 = ""; water = ""
+                            slotDrafts = List(5) { InventorySlotDraft() }
                             openedSave = true
                         }
                         BACKUPS -> BackupsPage(padding, copy, pageListState, Modifier.fillMaxSize())
@@ -533,6 +528,7 @@ private fun MainShell(
                         )
                     }
                     GlasmioPageTitle(route)
+                }
                 }
             }
         }
@@ -629,9 +625,10 @@ private fun SaveDetailPage(
     energy: String, onEnergy: (String) -> Unit,
     keys: String, onKeys: (String) -> Unit,
     clubLevel: String, onClubLevel: (String) -> Unit,
-    slots: List<String>, onSlotChange: (Int, String) -> Unit,
+    slots: List<InventorySlotDraft>, onSlotChange: (Int, InventorySlotDraft) -> Unit,
     state: LazyListState, modifier: Modifier,
 ) {
+    var pickerSlot by remember { mutableStateOf<Int?>(null) }
     GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
         item {
@@ -642,33 +639,16 @@ private fun SaveDetailPage(
         }
         item { Spacer(Modifier.height(14.dp)) }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                GlasmioGroupedList {
-                    GlasmioListRow(title = copy.newbucks, showTopSeparator = false, systemName = "dollarsign.circle", adjustment = {
-                        GlasmioTextField(value = newbucks, onValueChange = onNewbucks, placeholder = "0")
-                    })
-                    GlasmioListRow(title = copy.keys, systemName = "key", adjustment = {
-                        GlasmioTextField(value = keys, onValueChange = onKeys, placeholder = "0")
-                    })
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StatDraftCard(copy.newbucks, "dollarsign.circle", newbucks, onNewbucks, Modifier.weight(1f), "0")
+                    StatDraftCard(copy.health, "heart", health, onHealth, Modifier.weight(1f), "100")
                 }
-                GlasmioGroupedList {
-                    GlasmioListRow(title = copy.health, showTopSeparator = false, systemName = "heart", adjustment = {
-                        GlasmioTextField(value = health, onValueChange = onHealth, placeholder = "100")
-                    })
-                    GlasmioListRow(title = copy.energy, systemName = "bolt", adjustment = {
-                        GlasmioTextField(value = energy, onValueChange = onEnergy, placeholder = "100")
-                    })
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StatDraftCard(copy.keys, "key", keys, onKeys, Modifier.weight(1f), "0")
+                    StatDraftCard(copy.energy, "bolt", energy, onEnergy, Modifier.weight(1f), "100")
                 }
-            }
-        }
-        item { Spacer(Modifier.height(22.dp)) }
-        item { Text(copy.club, fontSize = 22.sp, fontWeight = FontWeight.SemiBold) }
-        item { Spacer(Modifier.height(10.dp)) }
-        item {
-            GlasmioGroupedList {
-                GlasmioListRow(title = copy.level, showTopSeparator = false, systemName = "crown", adjustment = {
-                    GlasmioTextField(value = clubLevel, onValueChange = onClubLevel, placeholder = "0–28")
-                })
+                StatDraftCard(copy.level, "crown", clubLevel, onClubLevel, Modifier.fillMaxWidth(), "0–28")
             }
         }
         item { Spacer(Modifier.height(22.dp)) }
@@ -676,12 +656,18 @@ private fun SaveDetailPage(
         item { Spacer(Modifier.height(10.dp)) }
         item {
             GlasmioGroupedList {
-                slots.forEachIndexed { index, value ->
+                slots.forEachIndexed { index, slot ->
+                    val itemId = slot.id
+                    val itemName = if (itemId == null) {
+                        if (copy === russian) "Пусто" else "Empty"
+                    } else ItemCatalog.localizedName(itemId, copy === russian)
                     GlasmioListRow(
-                        title = when(index) { 0 -> "Slot 1"; 1 -> "Slot 2"; 2 -> "Slot 3"; 3 -> "Slot 4"; else -> "Water (L)" },
+                        title = if (index == 4) "Water (L)" else "Slot " + (index + 1),
+                        subtitle = if (itemId == null) itemName else itemName + "  ·  ID " + itemId + "  ·  ×" + slot.count.ifBlank { "0" },
                         showTopSeparator = index > 0,
                         systemName = if (index == 4) "drop" else "shippingbox",
-                        adjustment = { GlasmioTextField(value = value, onValueChange = { onSlotChange(index, it) }, placeholder = if(index == 4) "0" else "Empty") },
+                        onClick = { pickerSlot = index },
+                        trailing = { SfIcon("chevron.right", null) },
                     )
                 }
             }
@@ -699,6 +685,20 @@ private fun SaveDetailPage(
         }
         item { Spacer(Modifier.height(10.dp)) }
         item { Text("Changes are temporary and will not be written to this save. No backup will be created.", fontSize = 13.sp, color = Color(0xFF8E8E93)) }
+    }
+    pickerSlot?.let { index ->
+        val slot = slots[index]
+        InventoryItemPickerDialog(
+            currentId = slot.id ?: if (index == 4) 48L else 0L,
+            currentCount = slot.count.toLongOrNull() ?: 0L,
+            waterOnly = index == 4,
+            russian = copy === russian,
+            onDismiss = { pickerSlot = null },
+            onSelect = { id, count ->
+                onSlotChange(index, InventorySlotDraft(id, count.toString()))
+                pickerSlot = null
+            },
+        )
     }
 }
 
