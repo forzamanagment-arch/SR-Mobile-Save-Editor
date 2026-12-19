@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import io.github.neoruaa.glasmio.core.GlasmioTheme
@@ -693,7 +695,7 @@ private fun SavesPage(
         item { Spacer(Modifier.height(10.dp)) }
         item { GlasmioButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), size = GlasmioButtonSize.Large) { SfIcon("arrow.clockwise", null); Spacer(Modifier.width(8.dp)); Text(copy.refresh) } }
         item { Spacer(Modifier.height(8.dp)) }
-        item { Text("Preview mode: field edits stay in memory only. Save files and backups are never written.", fontSize = 13.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(horizontal = 4.dp)) }
+        item { Text("Every save creates a verified backup before the original file is replaced.", fontSize = 13.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(horizontal = 4.dp)) }
     }
 }
 
@@ -718,7 +720,7 @@ private fun SaveDetailPage(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("${save.fileName} · ${save.sizeText}", fontSize = 13.sp, color = Color(0xFF8E8E93))
-                Text("Editable draft", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (copy === russian) "Редактирование сохранения" else "Editing save", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         item { Spacer(Modifier.height(14.dp)) }
@@ -780,7 +782,7 @@ private fun SaveDetailPage(
                     }
                     GlasmioListRow(
                         title = if (index == 4) "Water (L)" else "Slot " + (index + 1),
-                        subtitle = if (itemId == null || itemId == 0L) itemName else itemName + "  ·  ID " + itemId + "  ·  ×" + slot.count.ifBlank { "0" },
+                        subtitle = if (itemId == null || itemId == 0L) itemName else itemName + "  ·  ID " + itemId + "  ·  " + (if (index == 4) slot.count.ifBlank { "0" } + " L" else "×" + slot.count.ifBlank { "0" }),
                         showTopSeparator = index > 0,
                         leading = {
                             if (itemBitmap != null) Image(itemBitmap, contentDescription = itemName, modifier = Modifier.size(28.dp))
