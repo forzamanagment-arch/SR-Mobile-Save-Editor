@@ -10,5 +10,3 @@ database_id = "REPLACE_WITH_D1_DATABASE_ID"
 [vars]
 ALLOWED_ORIGIN = "*"
 DBBYTE_BUCKET = "srml-saves"
-DBBYTE_ENDPOINT = "https://s3.dbbyte.com"
-DBBYTE_REGION = "auto"
