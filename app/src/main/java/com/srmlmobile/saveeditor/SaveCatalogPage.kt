@@ -131,33 +131,25 @@ internal fun SaveCatalogPage(
             Text(if (isRussian) "Опубликовать сохранение" else "Publish a save", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
         }
         item { Spacer(Modifier.height(8.dp)) }
-        item {
-            GlasmioGroupedList {
-                GlasmioListRow(
-                    title = selectedSave?.displayName ?: if (isRussian) "Выбрать сохранение" else "Choose a save",
-                    subtitle = selectedSave?.fileName ?: if (isRussian) "Выбери один из файлов, найденных через Shizuku" else "Choose one of the saves discovered through Shizuku",
-                    onClick = {
-                        if (saves.isNotEmpty()) {
-                            selectedSave = if (selectedSave == null) saves.first() else {
-                                val index = saves.indexOf(selectedSave)
-                                saves[(index + 1) % saves.size]
-                            }
-                            title = selectedSave?.displayName.orEmpty()
-                        }
-                    },
-                    showTopSeparator = false,
-                    leading = { SfIcon("folder", null) },
-                    trailing = { SfIcon("chevron.right", null) },
-                )
-            }
-        }
-        if (saves.size > 1) {
-            item {
-                Text(
-                    if (isRussian) "Нажми на строку выбора ещё раз, чтобы переключить файл (${saves.size} доступно)."
-                    else "Tap the save selector again to cycle through ${saves.size} available files.",
-                    fontSize = 12.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(horizontal = 4.dp),
-                )
+        if (saves.isEmpty()) {
+            item { Text(if (isRussian) "Сначала обнови список сохранений на главной вкладке." else "Refresh your saves on the Home tab first.", color = Color(0xFF8E8E93)) }
+        } else {
+            items(saves, key = { it.fileName }) { save ->
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = save.displayName,
+                        subtitle = save.fileName,
+                        detail = save.sizeText,
+                        onClick = {
+                            selectedSave = save
+                            title = save.displayName
+                        },
+                        showTopSeparator = false,
+                        leading = { SfIcon("folder", null) },
+                        trailing = { SfIcon(if (selectedSave?.fileName == save.fileName) "checkmark.circle.fill" else "chevron.right", null) },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
             }
         }
         item { Spacer(Modifier.height(10.dp)) }
