@@ -9,8 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "fflate": "^0.8.2",
-    "@aws-sdk/client-s3": "^3.975.0"
+    "fflate": "^0.8.2"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
