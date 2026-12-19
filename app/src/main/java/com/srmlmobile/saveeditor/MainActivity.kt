@@ -182,7 +182,7 @@ private fun MainShell(
         listOf(
             GlasmioTabItem(HOME, copy.home, SfSymbol.House),
             GlasmioTabItem(EDITOR, copy.editor, SfSymbol.SquareStack),
-            GlasmioTabItem(BACKUPS, copy.backups, SfSymbol.Archivebox),
+            GlasmioTabItem(BACKUPS, copy.backups, SfSymbol.Download),
             GlasmioTabItem(SETTINGS, copy.settings, SfSymbol.Gearshape),
         )
     }
@@ -346,16 +346,16 @@ private fun SaveDetailPage(
         item { Spacer(Modifier.height(14.dp)) }
         item {
             GlasmioGroupedList {
-                GlasmioListRow(title = copy.newbucks, showTopSeparator = false, leading = { SfIcon("dollarsign.circle", null) }, adjustment = {
+                GlasmioListRow(title = copy.newbucks, showTopSeparator = false, systemName = "dollarsign.circle", adjustment = {
                     GlasmioTextField(value = newbucks, onValueChange = onNewbucks, placeholder = "0")
                 })
-                GlasmioListRow(title = copy.health, leading = { SfIcon("heart", null) }, adjustment = {
+                GlasmioListRow(title = copy.health, systemName = "heart", adjustment = {
                     GlasmioTextField(value = health, onValueChange = onHealth, placeholder = "100")
                 })
-                GlasmioListRow(title = copy.energy, leading = { SfIcon("bolt", null) }, adjustment = {
+                GlasmioListRow(title = copy.energy, systemName = "bolt", adjustment = {
                     GlasmioTextField(value = energy, onValueChange = onEnergy, placeholder = "100")
                 })
-                GlasmioListRow(title = copy.keys, leading = { SfIcon("key", null) }, adjustment = {
+                GlasmioListRow(title = copy.keys, systemName = "key", adjustment = {
                     GlasmioTextField(value = keys, onValueChange = onKeys, placeholder = "0")
                 })
             }
@@ -365,7 +365,7 @@ private fun SaveDetailPage(
         item { Spacer(Modifier.height(10.dp)) }
         item {
             GlasmioGroupedList {
-                GlasmioListRow(title = copy.level, showTopSeparator = false, leading = { SfIcon("crown", null) }, adjustment = {
+                GlasmioListRow(title = copy.level, showTopSeparator = false, systemName = "crown", adjustment = {
                     GlasmioTextField(value = clubLevel, onValueChange = onClubLevel, placeholder = "0–28")
                 })
             }
@@ -379,7 +379,7 @@ private fun SaveDetailPage(
                     GlasmioListRow(
                         title = when(index) { 0 -> "Slot 1"; 1 -> "Slot 2"; 2 -> "Slot 3"; 3 -> "Slot 4"; else -> "Water (L)" },
                         showTopSeparator = index == 0,
-                        leading = { SfIcon(if (index == 4) "drop" else "shippingbox", null) },
+                        systemName = if (index == 4) "drop" else "shippingbox",
                         adjustment = { GlasmioTextField(value = value, onValueChange = { onSlotChange(index, it) }, placeholder = if(index == 4) "0" else "Empty") },
                     )
                 }
