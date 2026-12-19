@@ -14,6 +14,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check out Glasmio 0.1.7 demo source
+        uses: actions/checkout@v4
+        with:
+          repository: NEORUAA/Glasmio
+          ref: feb804496427efd96490d334912ae8ccc493d5a8
+          path: glasmio-library
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
