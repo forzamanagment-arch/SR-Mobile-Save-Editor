@@ -132,6 +132,25 @@ internal object SaveCatalogApi {
         }
     }
 
+    fun downloadPhoto(id: String): ByteArray {
+        require(isConfigured()) { "Каталог ещё не подключён к серверу" }
+        val connection = (URL(BuildConfig.CATALOG_API_BASE_URL.trimEnd('/') + "/api/photo/$id")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+        }
+        try {
+            val status = connection.responseCode
+            if (status !in 200..299) error("Не удалось загрузить обложку ($status)")
+            val bytes = connection.inputStream.use { it.readBytes() }
+            require(bytes.size <= 1024 * 1024) { "Обложка превышает 1 МБ" }
+            return bytes
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun delete(id: String, deleteToken: String) {
         val payload = JSONObject().put("deleteToken", deleteToken).toString().toByteArray()
         request("/api/saves/$id", "DELETE", "application/json", payload)
