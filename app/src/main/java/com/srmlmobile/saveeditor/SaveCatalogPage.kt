@@ -147,8 +147,8 @@ internal fun SaveCatalogPage(
                 GlasmioGroupedList {
                     GlasmioListRow(
                         title = if (isRussian) "Сервер не настроен" else "Server not configured",
-                        subtitle = if (isRussian) "Сначала нужно развернуть Cloudflare Worker и указать его HTTPS-адрес в настройках сборки."
-                            else "Deploy the Cloudflare Worker and set its HTTPS URL in the build configuration first.",
+                        subtitle = if (isRussian) "Сервер каталога Netlify ещё не подключён."
+                            else "The Netlify catalog API is not connected yet.",
                         showTopSeparator = false,
                         leading = { SfIcon("exclamationmark.triangle", null) },
                     )
