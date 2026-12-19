@@ -140,6 +140,16 @@ public final class ShizukuFileAccess {
   writeAtomic(target,data);
   return target;
  }
+ public static String writeWithBackup(String path,byte[]data)throws Exception{
+  if(path==null||!path.startsWith(SAVE_DIR+"/")||path.substring(SAVE_DIR.length()+1).contains("/"))
+   throw new IOException("Недопустимый путь сохранения");
+  if(!exists(path))throw new IOException("Исходное сохранение больше не существует");
+  String backup=backupVerified(path,path.substring(path.lastIndexOf('/')+1));
+  // Do not touch the live save unless its byte-for-byte backup has been verified.
+  writeAtomic(path,data);
+  if(!Arrays.equals(data,read(path)))throw new IOException("Итоговая проверка сохранения не пройдена. Исходная копия осталась в Backup: "+backup);
+  return backup;
+ }
  public static void writeAtomic(String path,byte[]data)throws Exception{
   String tmp=path+".srml_editor_tmp";Process p=sh("umask 077; cat > "+q(tmp));
   try(OutputStream o=p.getOutputStream()){o.write(data);o.flush();}int x=p.waitFor();p.destroy();
