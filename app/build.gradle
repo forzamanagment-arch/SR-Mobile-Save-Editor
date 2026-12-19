@@ -17,6 +17,8 @@ android {
     }
 
     defaultConfig {
+        def catalogApiBaseUrl = project.findProperty('catalogApiBaseUrl') ?: ''
+        buildConfigField 'String', 'CATALOG_API_BASE_URL', "\"${catalogApiBaseUrl}\""
         applicationId 'com.srmlmobile.saveeditor'
         minSdk 31
         targetSdk 37
