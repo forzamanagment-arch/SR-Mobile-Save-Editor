@@ -35,9 +35,10 @@ async function uploadObject(env: Env, filename: string, bytes: Uint8Array, conte
     headers: { Authorization: `Bearer ${env.DBBYTE_TOKEN}` },
     body: form,
   });
-  const result = await response.json().catch(() => ({})) as { key?: string; error?: string };
-  if (!response.ok || !result.key) throw new Error(result.error || `DBByte upload failed (${response.status})`);
-  return result.key;
+  const result = await response.json().catch(() => ({})) as { name?: string; key?: string; error?: string };
+  // DBByte download/delete routes address objects by their original file name, not the internal key.
+  if (!response.ok || !result.name) throw new Error(result.error || `DBByte upload failed (${response.status})`);
+  return result.name;
 }
 async function downloadObject(env: Env, key: string): Promise<Response> {
   const response = await fetch(dbbyteUrl(env, `download/${encodeURIComponent(key)}`), {
