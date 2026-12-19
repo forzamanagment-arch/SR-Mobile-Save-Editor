@@ -40,13 +40,13 @@ import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.GlasmioListPage
+import io.github.neoruaa.glasmio.scaffold.GlasmioFloatingSearch
 import io.github.neoruaa.glasmio.scaffold.GlasmioScaffold
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
-import io.github.neoruaa.glasmio.ui.GlasmioSearchBar
 import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioTabBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
@@ -494,35 +494,78 @@ private fun SearchPage(
         Triple(copy.backups, copy.backupsHint, BACKUPS),
         Triple(copy.settings, copy.language, SETTINGS),
     ).filter { query.text.isBlank() || (it.first + it.second).contains(query.text, ignoreCase = true) }
-    GlasmioListPage(contentPadding = padding) {
-        item { Spacer(Modifier.height(8.dp)) }
-        item {
-            GlasmioSearchBar(
-                query = query, onQueryChange = onQuery, active = true,
-                onActiveChange = {}, onClose = { onQuery(TextFieldValue("")) },
-                placeholder = copy.searchHint, closeContentDescription = "Clear search",
-                modifier = Modifier.fillMaxWidth(), enabled = true,
-            )
-        }
-        item { Spacer(Modifier.height(18.dp)) }
-        if (entries.isEmpty()) {
-            item { Text(copy.searchEmpty, color = Color(0xFF8E8E93), modifier = Modifier.padding(8.dp)) }
-        } else {
-            item {
-                GlasmioGroupedList {
-                    entries.forEachIndexed { index, entry ->
+
+    GlasmioFloatingSearch(
+        active = true,
+        query = query,
+        onQueryChange = onQuery,
+        onSearch = { onQuery(TextFieldValue(it)) },
+        onDismiss = { onNavigate(HOME) },
+        placeholder = copy.searchHint,
+        cancelLabel = "Cancel",
+        modifier = Modifier.fillMaxSize(),
+        autoFocus = true,
+        handleBack = true,
+        results = { resultPadding ->
+            GlasmioListPage(contentPadding = resultPadding) {
+                if (entries.isEmpty()) {
+                    item {
+                        Text(
+                            copy.searchEmpty,
+                            color = Color(0xFF8E8E93),
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                } else {
+                    item {
+                        GlasmioGroupedList {
+                            entries.forEachIndexed { index, entry ->
+                                GlasmioListRow(
+                                    title = entry.first,
+                                    subtitle = entry.second,
+                                    showTopSeparator = index == 0,
+                                    onClick = { onNavigate(entry.third) },
+                                    leading = { SfIcon("magnifyingglass", null) },
+                                    trailing = { SfIcon("chevron.right", null) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        content = {
+            GlasmioListPage(contentPadding = padding) {
+                item { Spacer(Modifier.height(8.dp)) }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(copy.search, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text(copy.searchHint, fontSize = 16.sp, color = Color(0xFF8E8E93))
+                    }
+                }
+                item { Spacer(Modifier.height(18.dp)) }
+                item {
+                    GlasmioGroupedList {
                         GlasmioListRow(
-                            title = entry.first, subtitle = entry.second,
-                            showTopSeparator = index == 0,
-                            onClick = { onNavigate(entry.third) },
-                            leading = { SfIcon("magnifyingglass", null) },
+                            title = copy.editor,
+                            subtitle = copy.savesHint,
+                            showTopSeparator = false,
+                            onClick = { onNavigate(EDITOR) },
+                            leading = { SfIcon("square.stack", null) },
+                            trailing = { SfIcon("chevron.right", null) },
+                        )
+                        GlasmioListRow(
+                            title = copy.backups,
+                            subtitle = copy.backupsHint,
+                            onClick = { onNavigate(BACKUPS) },
+                            leading = { SfIcon("archivebox", null) },
                             trailing = { SfIcon("chevron.right", null) },
                         )
                     }
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 private fun pagePadding(padding: PaddingValues) = PaddingValues(
