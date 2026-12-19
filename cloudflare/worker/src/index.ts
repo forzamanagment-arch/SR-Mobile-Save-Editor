@@ -218,7 +218,7 @@ async function handle(request: Request, env: Env, origin: string): Promise<Respo
     return json({ items, page, limit }, 200, origin);
   }
 
-  const detailMatch = url.pathname.match(/^\\/api\\/saves\\/([\\w-]+)$/);
+  const detailMatch = url.pathname.match(/^\/api\/saves\/([\w-]+)$/);
   if (detailMatch && request.method === "GET") {
     const row = await env.DB.prepare(
       "SELECT id,title,description,version,tags_json,photo_key,created_at FROM saves WHERE id = ?"
