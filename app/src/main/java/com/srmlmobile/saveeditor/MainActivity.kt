@@ -571,12 +571,12 @@ private fun HomePage(
         item { Spacer(Modifier.height(18.dp)) }
         item {
             GlasmioButton(
-                onClick = onConnect, modifier = Modifier.fillMaxWidth(),
+                onClick = onConnect, enabled = !shizukuConnected, modifier = Modifier.fillMaxWidth(),
                 size = GlasmioButtonSize.Large, emphasis = GlassEmphasis.Prominent,
             ) {
                 SfIcon("link", null)
                 Spacer(Modifier.width(10.dp))
-                Text(copy.connect)
+                Text(if (shizukuConnected) "Shizuku connected" else copy.connect)
             }
         }
     }
