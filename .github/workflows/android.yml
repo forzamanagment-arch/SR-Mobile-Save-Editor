@@ -97,7 +97,9 @@ jobs:
           gradle-version: '9.6.0'
 
       - name: Build debug APK and run unit tests
-        run: gradle -Pglasmio.sfcompose.sourceRoots=app/src/main assembleDebug testDebugUnitTest
+        env:
+          CATALOG_API_BASE_URL: ${{ vars.CATALOG_API_BASE_URL }}
+        run: gradle -Pglasmio.sfcompose.sourceRoots=app/src/main -PcatalogApiBaseUrl="$CATALOG_API_BASE_URL" assembleDebug testDebugUnitTest
 
       - name: Verify APK package, archive and signature
         if: always()
