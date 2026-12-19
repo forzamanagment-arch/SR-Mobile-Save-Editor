@@ -1,0 +1,238 @@
+import { Unzip, UnzipInflate, UnzipPassThrough } from "fflate";
+
+interface Env {
+  SAVES: R2Bucket;
+  DB: D1Database;
+  ALLOWED_ORIGIN?: string;
+}
+const MAX_SAVE = 10 * 1024 * 1024;
+const MAX_PHOTO = 1 * 1024 * 1024;
+const MAX_EXPANDED = 24 * 1024 * 1024;
+const encoder = new TextEncoder();
+
+function json(data: unknown, status = 200, origin = "*"): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "access-control-allow-origin": origin,
+      "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
+      "access-control-allow-headers": "content-type",
+      "cache-control": "no-store",
+    },
+  });
+}
+function hex(bytes: Uint8Array): string {
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function sha256(bytes: Uint8Array): Promise<string> {
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+}
+function safeText(value: FormDataEntryValue | null, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+function validVersion(value: string): boolean {
+  return /^\d+\.\d+\.\d+$/.test(value);
+}
+function findBytes(data: Uint8Array, needle: Uint8Array, start = 0, end = data.length): number {
+  outer: for (let i = start; i <= end - needle.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (data[i + j] !== needle[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+function readVersion(payload: Uint8Array): string {
+  const signature = Uint8Array.from([0x06, 0x53, 0x52, 0x47, 0x41, 0x4d, 0x45]);
+  if (findBytes(payload, signature, 0, signature.length) !== 0) throw new Error("Неверная сигнатура SRGAME");
+  const marker = encoder.encode("SRGSUMM");
+  const at = findBytes(payload, marker);
+  if (at < 0) throw new Error("В сохранении отсутствует SRGSUMM");
+  const field = findBytes(payload, Uint8Array.of(0x30), at + marker.length, Math.min(payload.length, at + 24));
+  if (field < 0 || field + 1 >= payload.length) throw new Error("Не найдено поле версии SRGSUMM");
+  const length = payload[field + 1];
+  if (length < 1 || length > 32 || field + 2 + length > payload.length) throw new Error("Некорректная длина версии");
+  const version = new TextDecoder("utf-8", { fatal: true }).decode(payload.slice(field + 2, field + 2 + length));
+  if (!validVersion(version)) throw new Error("Не удалось распознать версию игры");
+  return version;
+}
+async function extractGameSave(zipBytes: Uint8Array): Promise<Uint8Array> {
+  let game: Uint8Array | undefined;
+  let gameChunks: Uint8Array[] = [];
+  let gameSize = 0;
+  let totalExpanded = 0;
+  let gameCount = 0;
+  let failure: Error | undefined;
+  const unzip = new Unzip((file) => {
+    const isGame = file.name === "gamesave-sav";
+    if (isGame && ++gameCount > 1) failure = new Error("В архиве несколько gamesave-sav");
+    file.ondata = (err, chunk, final) => {
+      if (err) { failure = new Error("Повреждён ZIP-архив"); return; }
+      totalExpanded += chunk.length;
+      if (totalExpanded > MAX_EXPANDED) { failure = new Error("Распакованный архив превышает допустимый размер"); return; }
+      if (isGame && !failure) {
+        gameSize += chunk.length;
+        if (gameSize > MAX_SAVE) { failure = new Error("gamesave-sav превышает 10 МБ"); return; }
+        gameChunks.push(chunk);
+      }
+      if (isGame && final && !failure) {
+        game = new Uint8Array(gameSize);
+        let offset = 0;
+        for (const part of gameChunks) { game.set(part, offset); offset += part.length; }
+        gameChunks = [];
+      }
+    };
+    file.start();
+  });
+  UnzipInflate.register(unzip);
+  UnzipPassThrough.register(unzip);
+  try { unzip.push(zipBytes, true); } catch { throw new Error("Не удалось прочитать ZIP-архив"); }
+  if (failure) throw failure;
+  if (gameCount !== 1 || !game) throw new Error("В архиве не найден корректный gamesave-sav");
+  return game;
+}
+async function parseSave(file: File): Promise<{ version: string; hash: string }> {
+  if (file.size < 100) throw new Error("Файл слишком маленький или повреждён");
+  if (file.size > MAX_SAVE) throw new Error("Размер сохранения превышает 10 МБ");
+  if (file.name.toLowerCase().endsWith(".sav")) throw new Error("Файлы с расширением .sav не принимаются");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const game = await extractGameSave(bytes);
+  const version = readVersion(game);
+  // Structural checks shared with the Android editor: one player block and inventory marker records.
+  const playerMarker = Uint8Array.from([0x04, 0x53, 0x52, 0x50, 0x4c, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x30]);
+  const inventoryMarker = Uint8Array.from([0x04, 0x53, 0x52, 0x41, 0x44, 0x02, 0x00, 0x00, 0x00, 0x00, 0x30]);
+  const players: number[] = [];
+  let cursor = 0;
+  while ((cursor = findBytes(game, playerMarker, cursor)) >= 0) { players.push(cursor); cursor++; }
+  if (players.length !== 1) throw new Error("Не удалось однозначно распознать блок игрока SRPL");
+  let inventoryCount = 0;
+  cursor = players[0];
+  const end = Math.min(game.length, players[0] + 6000);
+  while ((cursor = findBytes(game, inventoryMarker, cursor, end)) >= 0) { inventoryCount++; cursor++; }
+  if (inventoryCount < 4) throw new Error("Найдено меньше четырёх записей инвентаря");
+  return { version, hash: await sha256(bytes) };
+}
+function imageType(bytes: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i) => bytes[i] === v)) return "image/png";
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4)) === "RIFF" &&
+      String.fromCharCode(...bytes.slice(8,12)) === "WEBP") return "image/webp";
+  return null;
+}
+function randomId(): string { return crypto.randomUUID(); }
+async function handle(request: Request, env: Env, origin: string): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "OPTIONS") return new Response(null, { headers: {
+    "access-control-allow-origin": origin, "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
+    "access-control-allow-headers": "content-type",
+  }});
+  if (url.pathname === "/api/health" && request.method === "GET") return json({ ok: true }, 200, origin);
+
+  if (url.pathname === "/api/publish" && request.method === "POST") {
+    let form: FormData;
+    try { form = await request.formData(); } catch { return json({ error: "Некорректная multipart-загрузка" }, 400, origin); }
+    const file = form.get("file");
+    if (!(file instanceof File)) return json({ error: "Добавь файл сохранения" }, 400, origin);
+    const title = safeText(form.get("title"), 80);
+    const description = safeText(form.get("description"), 1000);
+    if (!title) return json({ error: "Укажи название публикации" }, 400, origin);
+    let parsed: { version: string; hash: string };
+    try { parsed = await parseSave(file); } catch (e) {
+      return json({ error: e instanceof Error ? e.message : "Проверка сохранения не пройдена" }, 422, origin);
+    }
+    const customTags = [...new Set(form.getAll("tag").filter((x): x is string => typeof x === "string")
+      .map(x => x.trim().toLowerCase()).filter(x => /^[\p{L}\p{N}_-]{1,24}$/u.test(x)))].slice(0, 2);
+    const tags = ["Save", parsed.version, ...customTags];
+    const duplicate = await env.DB.prepare("SELECT id FROM saves WHERE sha256 = ?").bind(parsed.hash).first<{id:string}>();
+    if (duplicate) return json({ error: "Это сохранение уже опубликовано", existingId: duplicate.id }, 409, origin);
+
+    let photoKey: string | null = null;
+    const photo = form.get("photo");
+    if (photo instanceof File && photo.size > 0) {
+      if (photo.size > MAX_PHOTO) return json({ error: "Фотография должна весить не больше 1 МБ" }, 413, origin);
+      const photoBytes = new Uint8Array(await photo.arrayBuffer());
+      const type = imageType(photoBytes);
+      if (!type) return json({ error: "Поддерживаются только JPEG, PNG и WebP" }, 415, origin);
+      photoKey = `photos/${randomId()}`;
+      await env.SAVES.put(photoKey, photoBytes, { httpMetadata: { contentType: type } });
+    }
+    const id = randomId();
+    const objectKey = `saves/${id}`;
+    const deleteToken = randomId() + randomId();
+    const deleteTokenHash = await sha256(encoder.encode(deleteToken));
+    try {
+      await env.SAVES.put(objectKey, file.stream(), { httpMetadata: { contentType: "application/zip" } });
+      await env.DB.prepare(
+        "INSERT INTO saves (id,title,description,version,tags_json,sha256,object_key,photo_key,delete_token_hash,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)"
+      ).bind(id,title,description,parsed.version,JSON.stringify(tags),parsed.hash,objectKey,photoKey,deleteTokenHash,new Date().toISOString()).run();
+    } catch (e) {
+      await env.SAVES.delete(objectKey);
+      if (photoKey) await env.SAVES.delete(photoKey);
+      throw e;
+    }
+    return json({ id, title, version: parsed.version, tags, deleteToken }, 201, origin);
+  }
+
+  if (url.pathname === "/api/saves" && request.method === "GET") {
+    const q = (url.searchParams.get("q") || "").trim().slice(0,80);
+    const version = (url.searchParams.get("version") || "").trim().slice(0,32);
+    const tag = (url.searchParams.get("tag") || "").trim().slice(0,24);
+    const page = Math.max(1, Math.min(10000, Number(url.searchParams.get("page") || "1") || 1));
+    const limit = 20;
+    const rows = await env.DB.prepare(
+      `SELECT id,title,description,version,tags_json,photo_key,created_at FROM saves
+       WHERE (? = '' OR title LIKE '%' || ? || '%' OR description LIKE '%' || ? || '%')
+       AND (? = '' OR version = ?)
+       ORDER BY created_at DESC LIMIT ? OFFSET ?`
+    ).bind(q,q,q,version,version,limit,(page-1)*limit).all();
+    const items = (rows.results || []).filter((row: any) => !tag || JSON.parse(String(row.tags_json)).includes(tag))
+      .map((row: any) => ({ id:row.id,title:row.title,description:row.description,version:row.version,
+        tags:JSON.parse(String(row.tags_json)),photoUrl:row.photo_key ? `/api/photo/${row.id}` : null,createdAt:row.created_at }));
+    return json({ items, page, limit }, 200, origin);
+  }
+
+  const photoMatch = url.pathname.match(/^\/api\/photo\/([\w-]+)$/);
+  if (photoMatch && request.method === "GET") {
+    const row = await env.DB.prepare("SELECT photo_key FROM saves WHERE id = ?").bind(photoMatch[1]).first<{photo_key:string|null}>();
+    if (!row?.photo_key) return json({ error: "Фото не найдено" }, 404, origin);
+    const object = await env.SAVES.get(row.photo_key);
+    if (!object) return json({ error: "Фото не найдено" }, 404, origin);
+    return new Response(object.body, { headers: { "content-type": object.httpMetadata?.contentType || "application/octet-stream",
+      "cache-control":"public, max-age=3600", "access-control-allow-origin":origin }});
+  }
+
+  const downloadMatch = url.pathname.match(/^\/api\/saves\/([\w-]+)\/download$/);
+  if (downloadMatch && request.method === "GET") {
+    const row = await env.DB.prepare("SELECT object_key,title FROM saves WHERE id = ?").bind(downloadMatch[1]).first<{object_key:string,title:string}>();
+    if (!row) return json({ error: "Сохранение не найдено" }, 404, origin);
+    const object = await env.SAVES.get(row.object_key);
+    if (!object) return json({ error: "Файл не найден" }, 404, origin);
+    return new Response(object.body, { headers: { "content-type":"application/zip",
+      "content-disposition": `attachment; filename="save-${downloadMatch[1]}.zip"`,
+      "access-control-allow-origin":origin, "cache-control":"public, max-age=3600" }});
+  }
+
+  const deleteMatch = url.pathname.match(/^\/api\/saves\/([\w-]+)$/);
+  if (deleteMatch && request.method === "DELETE") {
+    const body = await request.json().catch(() => ({})) as { deleteToken?: string };
+    if (!body.deleteToken) return json({ error: "Нужен токен удаления" }, 401, origin);
+    const tokenHash = await sha256(encoder.encode(body.deleteToken));
+    const row = await env.DB.prepare("SELECT object_key,photo_key FROM saves WHERE id = ? AND delete_token_hash = ?")
+      .bind(deleteMatch[1],tokenHash).first<{object_key:string,photo_key:string|null}>();
+    if (!row) return json({ error: "Неверный токен или публикация не найдена" }, 403, origin);
+    await env.DB.prepare("DELETE FROM saves WHERE id = ?").bind(deleteMatch[1]).run();
+    await env.SAVES.delete(row.object_key);
+    if (row.photo_key) await env.SAVES.delete(row.photo_key);
+    return json({ deleted:true },200,origin);
+  }
+  return json({ error: "Маршрут не найден" },404,origin);
+}
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const origin = env.ALLOWED_ORIGIN || "*";
+    try { return await handle(request,env,origin); }
+    catch (error) {
+      console.error("API error", error);
+      return json({ error:"Внутренняя ошибка сервера" },500,origin);
+    }
+  },
+};
