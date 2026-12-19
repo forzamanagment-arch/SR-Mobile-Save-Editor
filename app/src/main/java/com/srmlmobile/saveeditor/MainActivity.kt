@@ -242,6 +242,7 @@ private fun EditorPage(padding: PaddingValues) {
                     title = "Выбрать сохранение",
                     subtitle = "Список миров из pt_saves",
                     onClick = {},
+                    enabled = false,
                     showTopSeparator = false,
                     leading = { SfIcon("folder", null) },
                     trailing = { SfIcon("chevron.right", null) },
@@ -289,6 +290,7 @@ private fun EditorPage(padding: PaddingValues) {
         item {
             GlasmioButton(
                 onClick = {},
+                enabled = false,
                 modifier = Modifier.fillMaxWidth(),
                 size = GlasmioButtonSize.Large,
                 emphasis = GlassEmphasis.Prominent,
@@ -348,6 +350,7 @@ private fun BackupsPage(padding: PaddingValues) {
         item {
             GlasmioButton(
                 onClick = {},
+                enabled = false,
                 modifier = Modifier.fillMaxWidth(),
                 size = GlasmioButtonSize.Large,
             ) {
