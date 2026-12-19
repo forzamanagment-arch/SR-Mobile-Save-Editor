@@ -256,6 +256,27 @@ internal fun SaveCatalogPage(
                         leading = { SfIcon("arrow.down.circle", null) },
                         trailing = { SfIcon("chevron.right", null) },
                     )
+                    val deleteToken = context.getSharedPreferences("srml_catalog", android.content.Context.MODE_PRIVATE)
+                        .getString("delete_token_${entry.id}", null)
+                    if (deleteToken != null) {
+                        GlasmioListRow(
+                            title = if (isRussian) "Удалить мою публикацию" else "Delete my publication",
+                            onClick = {
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching { SaveCatalogApi.delete(entry.id, deleteToken) }
+                                    }
+                                    result.onSuccess {
+                                        context.getSharedPreferences("srml_catalog", android.content.Context.MODE_PRIVATE)
+                                            .edit().remove("delete_token_${entry.id}").apply()
+                                        downloadMessage = if (isRussian) "Публикация удалена" else "Publication deleted"
+                                        onRefresh()
+                                    }.onFailure { downloadMessage = it.message ?: "Delete failed" }
+                                }
+                            },
+                            leading = { SfIcon("trash", null) },
+                        )
+                    }
                 }
                 Spacer(Modifier.height(9.dp))
             }
