@@ -234,7 +234,7 @@ internal fun InventoryItemPickerDialog(
                     modifier = Modifier.weight(1f),
                     size = GlasmioButtonSize.Large,
                     emphasis = GlassEmphasis.Prominent,
-                    enabled = countText.toLongOrNull() in 0L..4294967295L &&
+                    enabled = (countText.toLongOrNull()?.let { it in 0L..4294967295L } == true) &&
                         (if (waterOnly) selectedId == 48L || selectedId == 113L else ItemCatalog.isAllowedInRegularSlot(selectedId)),
                 ) { Text(if (russian) "Выбрать" else "Select") }
             }
