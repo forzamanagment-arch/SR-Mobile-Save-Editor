@@ -512,7 +512,12 @@ private fun MainShell(
                                     saveRefresh++
                                 }
                             },
-                        ) { save -> selectedSave = save; openedSave = true }
+                        ) { save ->
+                            selectedSave = save
+                            newbucks = ""; health = ""; energy = ""; keys = ""; clubLevel = ""
+                            slot1 = ""; slot2 = ""; slot3 = ""; slot4 = ""; water = ""
+                            openedSave = true
+                        }
                         BACKUPS -> BackupsPage(padding, copy, pageListState, Modifier.fillMaxSize())
                         SETTINGS -> SettingsPage(
                             padding, dark, copy, selectedLanguage, onDarkChange, onLanguageChange,
