@@ -25,7 +25,7 @@ jobs:
 
       - name: Download and unpack official game UI resources
         run: |
-          mkdir -p app/src/main/assets/game-icons app/src/main/assets/fonts app/src/main/assets/interface-icons
+          mkdir -p app/src/main/assets/game-icons app/src/main/assets/interface-icons app/src/main/res/font
           curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/IconsInterface.zip' -o /tmp/sr-interface-icons.zip
           unzip -oq /tmp/sr-interface-icons.zip -d app/src/main/assets/interface-icons
           mkdir -p app/src/main/assets/interface-icons/Icons
@@ -34,20 +34,25 @@ jobs:
           curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/Icons.zip' -o /tmp/sr-icons.zip
           curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/newicons.zip' -o /tmp/sr-new-icons.zip
           curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/PLORTGold.webp' -o app/src/main/assets/game-icons/PLORTGold.webp
-          curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Saves/Font.Nunito.Full-ver.zip' -o /tmp/sr-fonts.zip
           unzip -q /tmp/sr-icons.zip -d app/src/main/assets/game-icons
           unzip -oq /tmp/sr-new-icons.zip -d app/src/main/assets/game-icons
-          unzip -q /tmp/sr-fonts.zip -d app/src/main/assets/fonts
           echo "Combined game icon files: $(find app/src/main/assets/game-icons -type f | wc -l)"
-          echo "Font files:"
-          find app/src/main/assets/fonts -type f
           curl --location --fail --silent --show-error --connect-timeout 20 --max-time 120 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/forzamanagment-arch/SRML-Mobile-Save-Editor/releases/download/Grap/sf-pro-display.zip' -o /tmp/sf-pro-display.zip
           echo "SF Pro Display archive contents:"
           unzip -l /tmp/sf-pro-display.zip
           mkdir -p /tmp/sf-pro-display
           unzip -oq /tmp/sf-pro-display.zip -d /tmp/sf-pro-display
-          echo "Extracted SF Pro Display font files:"
-          find /tmp/sf-pro-display -type f -printf '%P (%s bytes)\\n' | sort
+          install -m 644 /tmp/sf-pro-display/SFPRODISPLAYREGULAR.OTF app/src/main/res/font/sfpro_regular.otf
+          install -m 644 /tmp/sf-pro-display/SFPRODISPLAYMEDIUM.OTF app/src/main/res/font/sfpro_medium.otf
+          install -m 644 /tmp/sf-pro-display/SFPRODISPLAYBOLD.OTF app/src/main/res/font/sfpro_bold.otf
+          install -m 644 /tmp/sf-pro-display/SFPRODISPLAYULTRALIGHTITALIC.OTF app/src/main/res/font/sfpro_ultralight_italic.otf
+          install -m 644 /tmp/sf-pro-display/SFPRODISPLAYTHINITALIC.OTF app/src/main/res/font/sfpro_thin_italic.otf
+          install -m 644 /tmp/sf-pro-display/SFPRODISPLAYLIGHTITALIC.OTF app/src/main/res/font/sfpro_light_italic.otf
+          install -m 644 /tmp/sf-pro-display/SFPRODISPLAYSEMIBOLDITALIC.OTF app/src/main/res/font/sfpro_semibold_italic.otf
+          install -m 644 /tmp/sf-pro-display/SFPRODISPLAYHEAVYITALIC.OTF app/src/main/res/font/sfpro_heavy_italic.otf
+          install -m 644 /tmp/sf-pro-display/SFPRODISPLAYBLACKITALIC.OTF app/src/main/res/font/sfpro_black_italic.otf
+          echo "Installed SF Pro Display weights:"
+          ls -lh app/src/main/res/font
 
       - name: Download built-in Mobile save template
         run: |
