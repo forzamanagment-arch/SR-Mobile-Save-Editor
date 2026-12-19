@@ -6,6 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +31,27 @@ import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+@Composable
+private fun CatalogCover(id: String) {
+    var bitmap by remember(id) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(id) {
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = SaveCatalogApi.downloadPhoto(id)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()
+        }
+    }
+    bitmap?.let { image ->
+        Image(
+            bitmap = image.asImageBitmap(),
+            contentDescription = "Обложка сохранения",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().height(164.dp).clip(RoundedCornerShape(18.dp)),
+        )
+    }
+}
 
 @Composable
 internal fun SaveCatalogPage(
@@ -229,6 +257,10 @@ internal fun SaveCatalogPage(
             item { Text(if (isRussian) "Пока нет опубликованных сохранений." else "No published saves yet.", color = Color(0xFF8E8E93)) }
         } else {
             items(entries, key = { it.id }) { entry ->
+                if (entry.photoUrl != null) {
+                    CatalogCover(entry.id)
+                    Spacer(Modifier.height(7.dp))
+                }
                 GlasmioGroupedList {
                     GlasmioListRow(
                         title = entry.title,
