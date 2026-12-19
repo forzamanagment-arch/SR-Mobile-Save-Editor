@@ -340,9 +340,11 @@ async function handle(request: Request, env: Env, origin: string): Promise<Respo
     const row = await env.DB.prepare("SELECT object_key,photo_key FROM saves WHERE id = ? AND delete_token_hash = ?")
       .bind(deleteMatch[1],tokenHash).first<{object_key:string,photo_key:string|null}>();
     if (!row) return json({ error: "Неверный токен или публикация не найдена" }, 403, origin);
-    await env.DB.prepare("DELETE FROM saves WHERE id = ?").bind(deleteMatch[1]).run();
+    // Delete remote objects first. Keep the D1 row if DBByte rejects a delete,
+    // so the publication remains visible and can be retried instead of becoming orphaned.
     await deleteObject(env, row.object_key);
     if (row.photo_key) await deleteObject(env, row.photo_key);
+    await env.DB.prepare("DELETE FROM saves WHERE id = ?").bind(deleteMatch[1]).run();
     return json({ deleted:true },200,origin);
   }
   return json({ error: "Маршрут не найден" },404,origin);
