@@ -146,9 +146,21 @@ public final class ShizukuFileAccess {
   if(!exists(path))throw new IOException("Исходное сохранение больше не существует");
   String backup=backupVerified(path,path.substring(path.lastIndexOf('/')+1));
   // Do not touch the live save unless its byte-for-byte backup has been verified.
-  writeAtomic(path,data);
-  if(!Arrays.equals(data,read(path)))throw new IOException("Итоговая проверка сохранения не пройдена. Исходная копия осталась в Backup: "+backup);
-  return backup;
+  try{
+   writeAtomic(path,data);
+   if(!Arrays.equals(data,read(path)))throw new IOException("Итоговая проверка сохранения не пройдена");
+   return backup;
+  }catch(Exception failure){
+   try{
+    byte[]original=read(backup);
+    writeAtomic(path,original);
+    if(!Arrays.equals(original,read(path)))throw new IOException("Побайтовая проверка восстановления не пройдена");
+   }catch(Exception restoreFailure){
+    failure.addSuppressed(restoreFailure);
+    throw new IOException("Ошибка записи. Автоматическое восстановление не удалось; резервная копия сохранена: "+backup,failure);
+   }
+   throw new IOException("Запись не прошла проверку. Исходное сохранение восстановлено из резервной копии: "+backup,failure);
+  }
  }
  public static void writeAtomic(String path,byte[]data)throws Exception{
   String tmp=path+".srml_editor_tmp";Process p=sh("umask 077; cat > "+q(tmp));
