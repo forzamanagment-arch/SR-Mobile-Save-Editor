@@ -200,7 +200,9 @@ async function handle(request: Request, env: Env, origin: string): Promise<Respo
     let form: FormData;
     try {
       const boundedBody = await readBoundedBody(request, MAX_MULTIPART_BODY);
-      const boundedRequest = new Request(request.url, { method: "POST", headers: request.headers, body: boundedBody });
+      const bodyBuffer = new ArrayBuffer(boundedBody.byteLength);
+      new Uint8Array(bodyBuffer).set(boundedBody);
+      const boundedRequest = new Request(request.url, { method: "POST", headers: request.headers, body: bodyBuffer });
       form = await boundedRequest.formData();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Некорректная multipart-загрузка";
