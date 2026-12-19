@@ -28,7 +28,7 @@ jobs:
 
       - name: Install Android 37.1 toolchain
         run: |
-          sdkmanager "platforms;android-37.1" "build-tools;37.0.0"
+          sdkmanager "platforms;android-37.1" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
 
       - name: Download and unpack official game UI resources
         run: |
@@ -60,6 +60,15 @@ jobs:
           install -m 644 /tmp/sf-pro-display/SFPRODISPLAYBLACKITALIC.OTF app/src/main/res/font/sfpro_black_italic.otf
           echo "Installed SF Pro Display weights:"
           ls -lh app/src/main/res/font
+
+      - name: Install Glasmio symbol font from the inspected 0.1.7 demo APK
+        run: |
+          curl --location --fail --silent --show-error --connect-timeout 20 --max-time 180 --retry 2 --retry-all-errors --retry-delay 2 'https://github.com/NEORUAA/Glasmio/releases/download/prerelease/Glasmio-demo-0.1.7-40.1.apk' -o /tmp/glasmio-demo.apk
+          echo "cf272d256db790bdfa9e598dc0087b619e70a2d7fe2093c2e26a15558997a71e  /tmp/glasmio-demo.apk" | sha256sum -c
+          mkdir -p app/src/main/assets
+          unzip -p /tmp/glasmio-demo.apk assets/glasmio_symbols.ttf > app/src/main/assets/glasmio_symbols.ttf
+          test -s app/src/main/assets/glasmio_symbols.ttf
+          echo "Installed Glasmio symbol font: $(stat -c%s app/src/main/assets/glasmio_symbols.ttf) bytes"
 
       - name: Download built-in Mobile save template
         run: |
