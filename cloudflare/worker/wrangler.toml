@@ -2,9 +2,11 @@ name = "srml-save-catalog"
 main = "src/index.ts"
 compatibility_date = "2026-12-19"
 
-[[r2_buckets]]
-binding = "SAVES"
-bucket_name = "srml-saves"
+[vars]
+ALLOWED_ORIGIN = "*"
+DBBYTE_BUCKET = "srml-saves"
+DBBYTE_ENDPOINT = "https://s3.dbbyte.com"
+DBBYTE_REGION = "auto"
 
 [[d1_databases]]
 binding = "DB"
