@@ -1,6 +1,25 @@
 # SRML Save Catalog API
 
-Cloudflare Worker + D1 + R2 backend for community save uploads.
+Cloudflare Worker + D1 + DBByte S3-compatible object storage.
+
+## DBByte configuration
+
+Create the `srml-saves` bucket in DBByte Dashboard and generate an API key pair with object read, write, and delete permissions.
+
+Set these Worker secrets (never commit their values):
+
+```bash
+npx wrangler secret put DBBYTE_ACCESS_KEY_ID
+npx wrangler secret put DBBYTE_SECRET_ACCESS_KEY
+```
+
+The non-secret settings are in `wrangler.toml`:
+
+- `DBBYTE_BUCKET = "srml-saves"`
+- `DBBYTE_ENDPOINT = "https://s3.dbbyte.com"`
+- `DBBYTE_REGION = "auto"`
+
+DBByte requires path-style addressing; the Worker enables it. The Worker uses the S3-compatible PutObject, GetObject, and DeleteObject operations. Credentials remain on the server and are never included in the Android app.
 
 ## Limits and validation
 
@@ -15,16 +34,16 @@ Cloudflare Worker + D1 + R2 backend for community save uploads.
 - Optional JPEG, PNG, or WebP cover image: maximum 1 MiB. The server checks the actual image signature.
 - SHA-256 prevents duplicate save uploads.
 - A per-publication deletion token is returned once; only its holder can delete the publication.
-- R2 objects are not automatically expired by this Worker.
+- DBByte objects are not automatically expired by this Worker.
 
 ## Deploy
 
 1. Install Node.js 22 and run `npm install` in this directory.
 2. Run `npx wrangler login`.
-3. Create the R2 bucket: `npx wrangler r2 bucket create srml-saves`.
-4. Create the D1 database: `npx wrangler d1 create srml-save-catalog`.
-5. Copy the D1 database ID printed by Wrangler into `wrangler.toml`, replacing `REPLACE_WITH_D1_DATABASE_ID`.
-6. Apply the schema: `npm run db:apply`.
+3. Create the D1 database: `npx wrangler d1 create srml-save-catalog`.
+4. Copy the D1 database ID printed by Wrangler into `wrangler.toml`, replacing `REPLACE_WITH_D1_DATABASE_ID`.
+5. Apply the schema: `npm run db:apply`.
+6. Add the two DBByte secrets above.
 7. Verify the Worker types: `npm run typecheck`.
 8. Deploy: `npm run deploy`.
 
@@ -38,4 +57,4 @@ Build Android with the Worker URL as a Gradle property:
 ./gradlew assembleDebug -PcatalogApiBaseUrl=https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev
 ```
 
-The Gradle property is compiled into `BuildConfig.CATALOG_API_BASE_URL`. Builds without this property keep the catalog disabled. Do not put Cloudflare API tokens, R2 keys, or D1 credentials in the Android app or repository.
+The Gradle property is compiled into `BuildConfig.CATALOG_API_BASE_URL`. Builds without this property keep the catalog disabled. Never put Cloudflare API tokens, DBByte keys, or D1 credentials in the Android app or repository.
