@@ -8,8 +8,9 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 final class SaveSlot {
-    final String fileName, displayName, sizeText;
+    final String path, fileName, displayName, sizeText;
     SaveSlot(String path, String displayName, int bytes) {
+        this.path = path;
         int slash = path.lastIndexOf('/');
         this.fileName = slash >= 0 ? path.substring(slash + 1) : path;
         this.displayName = displayName;
