@@ -168,7 +168,9 @@ async function handle(request: Request, env: Env, origin: string): Promise<Respo
       return json({ error: e instanceof Error ? e.message : "Проверка сохранения не пройдена" }, 422, origin);
     }
     const customTags = [...new Set(form.getAll("tag").filter((x): x is string => typeof x === "string")
-      .map(x => x.trim().toLowerCase()).filter(x => /^[\p{L}\p{N}_-]{1,24}$/u.test(x)))].slice(0, 2);
+      .map(x => x.trim().toLowerCase())
+      .filter(x => x !== "save" && x !== parsed.version.toLowerCase())
+      .filter(x => /^[\p{L}\p{N}_-]{1,24}$/u.test(x)))].slice(0, 2);
     const tags = ["Save", parsed.version, ...customTags];
     const duplicate = await env.DB.prepare("SELECT id FROM saves WHERE sha256 = ?").bind(parsed.hash).first<{id:string}>();
     if (duplicate) return json({ error: "Это сохранение уже опубликовано", existingId: duplicate.id }, 409, origin);
