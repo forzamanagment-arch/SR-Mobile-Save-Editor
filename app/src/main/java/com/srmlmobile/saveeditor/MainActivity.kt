@@ -110,8 +110,8 @@ private fun MainShell(dark: Boolean, onDarkChange: (Boolean) -> Unit) {
     val tabs = remember {
         listOf(
             GlasmioTabItem(HOME, "Home", SfSymbol.House),
-            GlasmioTabItem(EDITOR, "Editor", SfSymbol.SquareAndPencil),
-            GlasmioTabItem(BACKUPS, "Backups", SfSymbol.Archivebox),
+            GlasmioTabItem(EDITOR, "Editor", SfSymbol.SquareStack),
+            GlasmioTabItem(BACKUPS, "Backups", SfSymbol.Download),
             GlasmioTabItem(SETTINGS, "Settings", SfSymbol.Gearshape),
         )
     }
@@ -251,7 +251,7 @@ private fun EditorPage(padding: PaddingValues) {
                     subtitle = "Исходный файл останется в папке игры",
                     onClick = {},
                     leading = { SfIcon("lock.shield", null) },
-                    trailing = { GlasmioSwitch(checked = true, onCheckedChange = {}) },
+                    trailing = { GlasmioSwitch(checked = true, onCheckedChange = {}, enabled = false) },
                 )
             }
         }
