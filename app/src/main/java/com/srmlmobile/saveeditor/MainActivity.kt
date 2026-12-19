@@ -4,16 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +40,6 @@ import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
-import io.github.neoruaa.glasmio.ui.GlasmioNavigationBarWithTrailingItem
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import io.github.neoruaa.glasmio.ui.GlasmioTopBar
@@ -186,7 +176,7 @@ private fun MainShell(
         listOf(
             GlasmioTabItem(HOME, copy.home, if (selectedTab == HOME) SfSymbol.HouseFilled else SfSymbol.House),
             GlasmioTabItem(EDITOR, copy.editor, SfSymbol.SquareStack),
-            GlasmioTabItem(BACKUPS, copy.backups, SfSymbol.Archivebox),
+            GlasmioTabItem(BACKUPS, copy.backups, SfSymbol.Download),
             GlasmioTabItem(SETTINGS, copy.settings, SfSymbol.Gearshape),
         )
     }
@@ -221,22 +211,30 @@ private fun MainShell(
         bottomBar = {
             if (selectedTab != SEARCH) {
                 GlasmioBackdropProvider(navigationBackdrop) {
-                    GlasmioNavigationBarWithTrailingItem(
-                        items = tabs,
-                        trailingItem = GlasmioTabItem(SEARCH_KEY, copy.search, SfSymbol.Search),
-                        selectedKey = selectedTab,
-                        onSelected = { selectedTab = it; openedSave = false },
-                        onReselect = { selectedTab = it; openedSave = false },
-                        onExpand = {},
-                        compactProgress = compactProgress,
-                        style = glasmioNavigationBarStyle(),
-                        detachTrailingItem = true,
-                        backdrop = navigationBackdrop,
+                    Row(
                         modifier = Modifier.fillMaxWidth()
                             .padding(horizontal = GlasmioAdaptiveNavigationDefaults.PortraitLayoutSideMargin)
                             .glasmioNavigationScrollHint(scrollHintProgress)
                             .windowInsetsPadding(WindowInsets.navigationBars),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        GlasmioNavigationBar(
+                            items = tabs,
+                            selectedKey = selectedTab,
+                            onSelected = { selectedTab = it; openedSave = false },
+                            onReselect = { selectedTab = it; openedSave = false },
+                            onExpand = {},
+                            compactProgress = compactProgress,
+                            compactSize = 44.dp,
+                            style = GlasmioNavigationBarStyle.Portrait,
+                            backdrop = navigationBackdrop,
+                            modifier = Modifier.weight(1f),
+                        )
+                        GlasmioIconButton(onClick = { selectedTab = SEARCH; openedSave = false }) {
+                            SfIcon("magnifyingglass", copy.search)
+                        }
+                    }
                 }
             }
         },
@@ -540,37 +538,7 @@ private fun SearchPage(
                 }
             }
         },
-        content = {
-            GlasmioListPage(contentPadding = padding) {
-                item { Spacer(Modifier.height(8.dp)) }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(copy.search, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Text(copy.searchHint, fontSize = 16.sp, color = Color(0xFF8E8E93))
-                    }
-                }
-                item { Spacer(Modifier.height(18.dp)) }
-                item {
-                    GlasmioGroupedList {
-                        GlasmioListRow(
-                            title = copy.editor,
-                            subtitle = copy.savesHint,
-                            showTopSeparator = false,
-                            onClick = { onNavigate(EDITOR) },
-                            leading = { SfIcon("square.stack", null) },
-                            trailing = { SfIcon("chevron.right", null) },
-                        )
-                        GlasmioListRow(
-                            title = copy.backups,
-                            subtitle = copy.backupsHint,
-                            onClick = { onNavigate(BACKUPS) },
-                            leading = { SfIcon("archivebox", null) },
-                            trailing = { SfIcon("chevron.right", null) },
-                        )
-                    }
-                }
-            }
-        },
+        content = {},
     )
 }
 
