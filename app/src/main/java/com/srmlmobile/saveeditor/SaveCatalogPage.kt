@@ -93,11 +93,11 @@ internal fun SaveCatalogPage(
                     }
                 }
                 result.onSuccess { bytes ->
-                    if (bytes.size > 1024 * 1024) {
+                    if (bytes.isEmpty()) {
                         photoBytes = null
                         photoMime = null
                         photoLabel = null
-                        photoError = "Фотография превышает 1 МБ"
+                        photoError = "Фотография пуста"
                     } else {
                         photoBytes = bytes
                         photoMime = context.contentResolver.getType(uri)
@@ -185,7 +185,7 @@ internal fun SaveCatalogPage(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 GlasmioTextField(value = title, onValueChange = { title = it.take(80) }, placeholder = if (isRussian) "Название публикации" else "Publication title", modifier = Modifier.fillMaxWidth())
-                GlasmioTextField(value = description, onValueChange = { description = it.take(1000) }, placeholder = if (isRussian) "Описание (необязательно)" else "Description (optional)", modifier = Modifier.fillMaxWidth())
+                GlasmioTextField(value = description, onValueChange = { description = it.take(1000) }, placeholder = if (isRussian) "Описание" else "Description", modifier = Modifier.fillMaxWidth())
             }
         }
         item { Spacer(Modifier.height(10.dp)) }
@@ -203,7 +203,7 @@ internal fun SaveCatalogPage(
             GlasmioGroupedList {
                 GlasmioListRow(
                     title = if (isRussian) "Обложка" else "Cover image",
-                    subtitle = photoLabel ?: if (isRussian) "JPEG, PNG или WebP · до 1 МБ" else "JPEG, PNG or WebP · up to 1 MB",
+                    subtitle = photoLabel ?: if (isRussian) "JPEG, PNG или WebP · общий лимит с сохранением 4,5 МБ" else "JPEG, PNG or WebP · 4.5 MB combined with save",
                     onClick = { photoPicker.launch("image/*") },
                     showTopSeparator = false,
                     leading = { SfIcon("photo", null) },
@@ -231,7 +231,7 @@ internal fun SaveCatalogPage(
                     val tags = listOf(firstTag.trim(), secondTag.trim()).filter { it.isNotBlank() }.distinct().take(2)
                     onPublish(save, title.trim(), description.trim(), tags, photoBytes, photoMime)
                 },
-                enabled = configured && !publishing && selectedSave != null && title.isNotBlank(),
+                enabled = configured && !publishing && selectedSave != null && title.isNotBlank() && description.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
                 size = GlasmioButtonSize.Large,
             ) {
