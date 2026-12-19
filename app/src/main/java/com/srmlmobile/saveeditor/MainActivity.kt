@@ -592,6 +592,7 @@ private fun MainShell(
                                 slotDrafts = slotDrafts.toMutableList().also { it[index] = value }
                             },
                             clubLevelEnabled = saveDocument?.clubLevelOffset != null,
+                            saveReady = saveDocument != null,
                             saveLoading = saveLoading,
                             saveBusy = saveBusy,
                             saveMessage = saveMessage,
@@ -747,7 +748,7 @@ private fun SaveDetailPage(
     keys: String, onKeys: (String) -> Unit,
     clubLevel: String, onClubLevel: (String) -> Unit,
     slots: List<InventorySlotDraft>, onSlotChange: (Int, InventorySlotDraft) -> Unit,
-    clubLevelEnabled: Boolean, saveLoading: Boolean, saveBusy: Boolean, saveMessage: String?,
+    clubLevelEnabled: Boolean, saveReady: Boolean, saveLoading: Boolean, saveBusy: Boolean, saveMessage: String?,
     onClearSlots: () -> Unit, onClearAll: () -> Unit, onSave: () -> Unit,
     state: LazyListState, modifier: Modifier,
  ) {
@@ -860,14 +861,14 @@ private fun SaveDetailPage(
                 }
                 GlasmioButton(
                     onClick = onSave,
-                    enabled = !saveBusy && !saveLoading,
+                    enabled = saveReady && !saveBusy && !saveLoading,
                     modifier = Modifier.fillMaxWidth(),
                     size = GlasmioButtonSize.Large,
                     emphasis = GlassEmphasis.Prominent,
                 ) {
                     SfIcon(if (saveBusy) "clock" else "checkmark", null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (saveBusy) "Сохранение…" else "Сохранить все изменения")
+                    Text(if (saveBusy) "Сохранение…" else if (copy === russian) "Сохранить все изменения" else "Save all changes")
                 }
             }
         }
