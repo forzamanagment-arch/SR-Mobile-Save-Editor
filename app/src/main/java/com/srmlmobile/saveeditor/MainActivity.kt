@@ -1,6 +1,7 @@
 package com.srmlmobile.saveeditor
 
 import android.os.Bundle
+import android.graphics.Typeface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -37,6 +38,7 @@ import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.core.glasmioTypography
 import io.github.neoruaa.glasmio.glass.*
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
+import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.*
@@ -136,7 +138,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = getSharedPreferences("srml_settings", MODE_PRIVATE)
+        val symbolTypeface = Typeface.createFromAsset(assets, "glasmio_symbols.ttf")
         setContent {
+            GlasmioIconProvider(symbolTypeface = symbolTypeface) {
             var dark by remember { mutableStateOf(prefs.getBoolean("dark_appearance", true)) }
             val language = prefs.getString("language", "English") ?: "English"
             var selectedLanguage by remember { mutableStateOf(language) }
@@ -154,6 +158,7 @@ class MainActivity : ComponentActivity() {
                     onDarkChange = { dark = it; prefs.edit().putBoolean("dark_appearance", it).apply() },
                     onLanguageChange = { selectedLanguage = it; prefs.edit().putString("language", it).apply() },
                 )
+            }
             }
         }
     }
