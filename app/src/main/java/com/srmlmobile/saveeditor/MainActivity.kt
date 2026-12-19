@@ -345,11 +345,13 @@ private fun MainShell(
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val output = SaveDataCodec.build(document, draft)
-                    ShizukuFileAccess.writeWithBackup(selected.path, output, document.originalSha256)
+                    val backup = ShizukuFileAccess.writeWithBackup(selected.path, output, document.originalSha256)
+                    backup to SaveDataCodec.parse(output)
                 }
             }
             saveBusy = false
-            result.onSuccess { backup ->
+            result.onSuccess { (backup, updatedDocument) ->
+                saveDocument = updatedDocument
                 saveMessage = "Изменения записаны. Резервная копия: ${backup.substringAfterLast('/')}"
                 saveRefresh++
             }.onFailure { error ->
