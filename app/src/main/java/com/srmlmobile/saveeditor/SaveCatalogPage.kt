@@ -154,8 +154,8 @@ internal fun SaveCatalogPage(
         if (saves.size > 1) {
             item {
                 Text(
-                    if (isRussian) "Нажми на строку выбора ещё раз, чтобы переключить файл (\${saves.size} доступно)."
-                    else "Tap the save selector again to cycle through \${saves.size} available files.",
+                    if (isRussian) "Нажми на строку выбора ещё раз, чтобы переключить файл (${saves.size} доступно)."
+                    else "Tap the save selector again to cycle through ${saves.size} available files.",
                     fontSize = 12.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
