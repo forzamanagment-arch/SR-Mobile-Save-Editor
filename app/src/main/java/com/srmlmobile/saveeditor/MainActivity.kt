@@ -17,12 +17,15 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import io.github.neoruaa.glasmio.scaffold.navigation.GlasmioNavHeaderMotion
 import io.github.neoruaa.glasmio.ui.GlasmioNavigationBarStyle
@@ -69,6 +72,8 @@ import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioTabBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import io.github.neoruaa.glasmio.ui.GlasmioSlider
+import io.github.neoruaa.glasmio.ui.GlasmioSliderTrackConfiguration
 import io.github.neoruaa.glasmio.ui.GlasmioTopBar
 import io.github.neoruaa.glasmio.ui.GlasmioTopBarStyle
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
@@ -213,7 +218,12 @@ private fun MainShell(
     var energy by remember { mutableStateOf("") }
     var keys by remember { mutableStateOf("") }
     var clubLevel by remember { mutableStateOf("") }
-    var slotDrafts by remember { mutableStateOf(List(5) { InventorySlotDraft() }) }
+    var slotDrafts by remember { mutableStateOf(List(5) { InventorySlotDraft(0L, "0") }) }
+    var saveDocument by remember { mutableStateOf<SaveDocument?>(null) }
+    var saveLoading by remember { mutableStateOf(false) }
+    var saveBusy by remember { mutableStateOf(false) }
+    var saveMessage by remember { mutableStateOf<String?>(null) }
+    val saveScope = rememberCoroutineScope()
 
     val permissionListener = remember(activity) {
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -258,6 +268,58 @@ private fun MainShell(
             if (selectedTab != HOME) selectedTab = HOME
         }
     }
+    LaunchedEffect(selectedSave, openedSave, shizukuConnected) {
+        val selected = selectedSave
+        if (openedSave && selected != null && shizukuConnected) {
+            saveLoading = true
+            saveDocument = null
+            saveMessage = null
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching { SaveDataCodec.parse(ShizukuFileAccess.read(selected.path)) }
+            }
+            loaded.onSuccess { document ->
+                saveDocument = document
+                val draft = document.initialDraft()
+                newbucks = draft.newbucks
+                health = draft.health
+                energy = draft.energy
+                keys = draft.keys
+                clubLevel = draft.clubLevel
+                slotDrafts = draft.slots
+            }.onFailure { error ->
+                saveMessage = "Не удалось разобрать сохранение: ${error.message ?: "неизвестная ошибка"}"
+            }
+            saveLoading = false
+        }
+    }
+
+    fun saveSelectedSave() {
+        val selected = selectedSave ?: return
+        val document = saveDocument ?: run {
+            saveMessage = "Сохранение ещё не загружено или не распознано."
+            return
+        }
+        if (!requireShizuku() || saveBusy) return
+        val draft = SaveDraft(newbucks, health, energy, keys, clubLevel, slotDrafts)
+        saveBusy = true
+        saveMessage = "Создаю резервную копию и записываю изменения…"
+        saveScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val output = SaveDataCodec.build(document, draft)
+                    ShizukuFileAccess.writeWithBackup(selected.path, output)
+                }
+            }
+            saveBusy = false
+            result.onSuccess { backup ->
+                saveMessage = "Изменения записаны. Резервная копия: ${backup.substringAfterLast('/')}"
+                saveRefresh++
+            }.onFailure { error ->
+                saveMessage = "Ошибка сохранения: ${error.message ?: "неизвестная ошибка"}. Исходная резервная копия сохранена, если она успела создаться."
+            }
+        }
+    }
+
     fun requestShizuku() {
         val available = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
         shizukuAvailable = available
@@ -494,6 +556,22 @@ private fun MainShell(
                             onSlotChange = { index, value ->
                                 slotDrafts = slotDrafts.toMutableList().also { it[index] = value }
                             },
+                            clubLevelEnabled = saveDocument?.clubLevelOffset != null,
+                            saveLoading = saveLoading,
+                            saveBusy = saveBusy,
+                            saveMessage = saveMessage,
+                            onClearSlots = {
+                                slotDrafts = List(5) { InventorySlotDraft(0L, "0") }
+                            },
+                            onClearAll = {
+                                newbucks = if (saveDocument?.newbucksOffset != null) "0" else ""
+                                keys = if (saveDocument?.keysOffset != null) "0" else ""
+                                health = if (saveDocument?.healthOffset != null) "100" else ""
+                                energy = if (saveDocument?.energyOffset != null) "100" else ""
+                                clubLevel = if (saveDocument?.clubLevelOffset != null) "0" else ""
+                                slotDrafts = List(5) { InventorySlotDraft(0L, "0") }
+                            },
+                            onSave = ::saveSelectedSave,
                             state = pageListState,
                             modifier = Modifier.fillMaxSize(),
                         ) }
@@ -510,7 +588,9 @@ private fun MainShell(
                         ) { save ->
                             selectedSave = save
                             newbucks = ""; health = ""; energy = ""; keys = ""; clubLevel = ""
-                            slotDrafts = List(5) { InventorySlotDraft() }
+                            slotDrafts = List(5) { InventorySlotDraft(0L, "0") }
+                            saveDocument = null
+                            saveMessage = null
                             openedSave = true
                         }
                         BACKUPS -> BackupsPage(padding, copy, pageListState, Modifier.fillMaxSize())
