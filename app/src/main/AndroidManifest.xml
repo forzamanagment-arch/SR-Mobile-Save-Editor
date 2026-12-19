@@ -7,11 +7,6 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true">
-        <activity android:name=".GlasmioShowcaseActivity" android:exported="false" />
-        <activity android:name=".SaveConverterActivity" android:exported="false" />
-        <activity android:name=".SaveAnalyzerActivity" android:exported="false" />
-        <activity android:name=".SaveEditorActivity" android:exported="false" />
-        <activity android:name=".LegacyMainActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
