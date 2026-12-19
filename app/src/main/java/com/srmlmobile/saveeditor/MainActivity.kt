@@ -200,6 +200,7 @@ private fun MainShell(
     var shizukuConnected by remember { mutableStateOf(false) }
     var saves by remember { mutableStateOf<List<SaveSlot>>(emptyList()) }
     var savesLoading by remember { mutableStateOf(false) }
+    var saveRefresh by remember { mutableStateOf(0) }
     var savesError by remember { mutableStateOf<String?>(null) }
     var selectedSave by remember { mutableStateOf<SaveSlot?>(null) }
     var selectedTab by remember { mutableStateOf(HOME) }
@@ -238,7 +239,7 @@ private fun MainShell(
         shizukuConnected = shizukuAvailable &&
             runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
     }
-    LaunchedEffect(shizukuConnected) {
+    LaunchedEffect(shizukuConnected, saveRefresh) {
         if (shizukuConnected) {
             savesLoading = true
             savesError = null
@@ -508,6 +509,7 @@ private fun MainShell(
                                 if (requireShizuku()) {
                                     savesLoading = true
                                     savesError = null
+                                    saveRefresh++
                                 }
                             },
                         ) { save -> selectedSave = save; openedSave = true }
