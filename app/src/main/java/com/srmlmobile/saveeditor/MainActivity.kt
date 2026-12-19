@@ -36,10 +36,11 @@ import androidx.core.view.WindowCompat
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.core.glasmioTypography
-import io.github.neoruaa.glasmio.glass.GlassEmphasis
+import io.github.neoruaa.glasmio.glass.*
+import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
-import io.github.neoruaa.glasmio.scaffold.GlasmioListPage
+import io.github.neoruaa.glasmio.scaffold.*
 import io.github.neoruaa.glasmio.scaffold.GlasmioFloatingSearch
 import io.github.neoruaa.glasmio.scaffold.GlasmioScaffold
 import io.github.neoruaa.glasmio.ui.GlasmioButton
@@ -48,7 +49,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
-import io.github.neoruaa.glasmio.ui.GlasmioTabBar
+import io.github.neoruaa.glasmio.ui.GlasmioNavigationBarWithTrailingItem
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.ui.GlasmioTextField
 import io.github.neoruaa.glasmio.ui.GlasmioTopBar
@@ -77,7 +78,7 @@ private const val EDITOR = "editor"
 private const val BACKUPS = "backups"
 private const val SETTINGS = "settings"
 private const val SEARCH = "search"
-private const val SEARCH_KEY = "search_action"
+private const val SEARCH_KEY = SEARCH
 
 private data class Copy(
     val home: String, val editor: String, val backups: String, val settings: String,
@@ -178,11 +179,14 @@ private fun MainShell(
     var slot4 by remember { mutableStateOf("") }
     var water by remember { mutableStateOf("5") }
 
-    val tabs = remember(copy) {
+    val navigationBackdrop = rememberLayerBackdrop()
+    val compactProgress = remember { mutableFloatStateOf(0f) }
+    val scrollHintProgress = remember { mutableFloatStateOf(0f) }
+    val tabs = remember(copy, selectedTab) {
         listOf(
-            GlasmioTabItem(HOME, copy.home, SfSymbol.House),
+            GlasmioTabItem(HOME, copy.home, if (selectedTab == HOME) SfSymbol.HouseFilled else SfSymbol.House),
             GlasmioTabItem(EDITOR, copy.editor, SfSymbol.SquareStack),
-            GlasmioTabItem(BACKUPS, copy.backups, SfSymbol.Download),
+            GlasmioTabItem(BACKUPS, copy.backups, SfSymbol.Archivebox),
             GlasmioTabItem(SETTINGS, copy.settings, SfSymbol.Gearshape),
         )
     }
@@ -215,21 +219,25 @@ private fun MainShell(
             )
         },
         bottomBar = {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlasmioTabBar(
-                    items = tabs,
-                    selectedKey = selectedTab,
-                    onSelected = { selectedTab = it; openedSave = false },
-                    onReselect = { selectedTab = it; openedSave = false },
-                    onSearchClick = { selectedTab = SEARCH; openedSave = false },
-                    searchKey = SEARCH_KEY,
-                    searchLabel = copy.search,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            if (selectedTab != SEARCH) {
+                GlasmioBackdropProvider(navigationBackdrop) {
+                    GlasmioNavigationBarWithTrailingItem(
+                        items = tabs,
+                        trailingItem = GlasmioTabItem(SEARCH_KEY, copy.search, SfSymbol.Search),
+                        selectedKey = selectedTab,
+                        onSelected = { selectedTab = it; openedSave = false },
+                        onReselect = { selectedTab = it; openedSave = false },
+                        onExpand = {},
+                        compactProgress = compactProgress,
+                        style = glasmioNavigationBarStyle(),
+                        detachTrailingItem = true,
+                        backdrop = navigationBackdrop,
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = GlasmioAdaptiveNavigationDefaults.PortraitLayoutSideMargin)
+                            .glasmioNavigationScrollHint(scrollHintProgress)
+                            .windowInsetsPadding(WindowInsets.navigationBars),
+                    )
+                }
             }
         },
     ) { scaffoldPadding ->
@@ -419,8 +427,6 @@ private fun BackupsPage(padding: PaddingValues, copy: Copy) {
             }
         }
         item { Spacer(Modifier.height(18.dp)) }
-        item { Text(copy.backups, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
-        item { Spacer(Modifier.height(10.dp)) }
         item {
             GlasmioGroupedList {
                 GlasmioListRow(
