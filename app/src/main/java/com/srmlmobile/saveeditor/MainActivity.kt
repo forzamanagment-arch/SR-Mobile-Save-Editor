@@ -1,6 +1,9 @@
 package com.srmlmobile.saveeditor
 
 import android.os.Bundle
+import android.content.pm.PackageManager
+import android.widget.Toast
+import rikka.shizuku.Shizuku
 import android.graphics.Typeface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +15,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -24,6 +29,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioNavigationBarStyle
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
@@ -89,6 +96,7 @@ private const val BACKUPS = "backups"
 private const val SETTINGS = "settings"
 private const val SEARCH = "search"
 private const val SEARCH_KEY = SEARCH
+private const val SHIZUKU_PERMISSION_REQUEST = 7301
 
 private data class Copy(
     val home: String, val editor: String, val backups: String, val settings: String,
@@ -186,6 +194,14 @@ private fun MainShell(
     dark: Boolean, copy: Copy, selectedLanguage: String,
     onDarkChange: (Boolean) -> Unit, onLanguageChange: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val activity = context as MainActivity
+    var shizukuAvailable by remember { mutableStateOf(false) }
+    var shizukuConnected by remember { mutableStateOf(false) }
+    var saves by remember { mutableStateOf<List<SaveSlot>>(emptyList()) }
+    var savesLoading by remember { mutableStateOf(false) }
+    var savesError by remember { mutableStateOf<String?>(null) }
+    var selectedSave by remember { mutableStateOf<SaveSlot?>(null) }
     var selectedTab by remember { mutableStateOf(HOME) }
     var searchReturnTab by remember { mutableStateOf(HOME) }
     var openedSave by remember { mutableStateOf(false) }
@@ -201,6 +217,67 @@ private fun MainShell(
     var slot3 by remember { mutableStateOf("Pogo Fruit") }
     var slot4 by remember { mutableStateOf("") }
     var water by remember { mutableStateOf("5") }
+
+    val permissionListener = remember(activity) {
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == SHIZUKU_PERMISSION_REQUEST) {
+                val granted = grantResult == PackageManager.PERMISSION_GRANTED &&
+                    runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+                shizukuAvailable = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+                shizukuConnected = granted
+                if (!granted) Toast.makeText(context, "Shizuku permission was not granted", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    DisposableEffect(activity, permissionListener) {
+        Shizuku.addRequestPermissionResultListener(permissionListener)
+        onDispose { Shizuku.removeRequestPermissionResultListener(permissionListener) }
+    }
+    LaunchedEffect(Unit) {
+        shizukuAvailable = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        shizukuConnected = shizukuAvailable &&
+            runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
+    }
+    LaunchedEffect(shizukuConnected) {
+        if (shizukuConnected) {
+            savesLoading = true
+            savesError = null
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    ShizukuFileAccess.listSaves().mapNotNull { path ->
+                        runCatching { SaveSlotReader.inspect(path, ShizukuFileAccess.read(path)) }.getOrNull()
+                    }
+                }
+            }
+            saves = result.getOrElse {
+                savesError = it.message ?: "Unable to read save directory"
+                emptyList()
+            }
+            savesLoading = false
+        } else {
+            saves = emptyList()
+            selectedSave = null
+            openedSave = false
+            if (selectedTab != HOME) selectedTab = HOME
+        }
+    }
+    fun requestShizuku() {
+        val available = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        shizukuAvailable = available
+        if (!available) {
+            Toast.makeText(context, "Start the Shizuku service, then tap Connect again", Toast.LENGTH_LONG).show()
+            return
+        }
+        val granted = runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
+        if (granted) shizukuConnected = true
+        else runCatching { Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST) }
+            .onFailure { Toast.makeText(context, it.message ?: "Unable to request Shizuku permission", Toast.LENGTH_LONG).show() }
+    }
+    fun requireShizuku(): Boolean {
+        if (shizukuConnected) return true
+        Toast.makeText(context, "Connect Shizuku on the Home tab first", Toast.LENGTH_SHORT).show()
+        return false
+    }
 
     val pageListState = rememberLazyListState()
     val collapseProgress = rememberGlasmioHeaderCollapseState(pageListState)
@@ -277,9 +354,11 @@ private fun MainShell(
         sourceBoundsInWindow = searchSourceBounds,
         results = { resultPadding ->
             SearchResultsPage(resultPadding, copy, searchQuery.text) { destination ->
-                selectedTab = destination
-                openedSave = false
-                searchQuery = TextFieldValue("")
+                if (destination == HOME || requireShizuku()) {
+                    selectedTab = destination
+                    openedSave = false
+                    searchQuery = TextFieldValue("")
+                }
             }
         },
     ) {
@@ -291,7 +370,7 @@ private fun MainShell(
                 val route = entryKey.toString()
                 val isDetail = route == "$EDITOR:detail"
                 val routeTitle = when (route) {
-                    "$EDITOR:detail" -> "Demo Ranch · Slot 1"
+                    "$EDITOR:detail" -> selectedSave?.displayName ?: copy.editor
                     EDITOR -> copy.editor
                     BACKUPS -> copy.backups
                     SETTINGS -> copy.settings
@@ -348,18 +427,22 @@ private fun MainShell(
                                 selectedKey = selectedTab,
                                 onSelected = { key ->
                                     if (key == SEARCH) {
-                                        searchReturnTab = selectedTab
-                                        selectedTab = SEARCH
-                                    } else {
+                                        if (requireShizuku()) {
+                                            searchReturnTab = selectedTab
+                                            selectedTab = SEARCH
+                                        }
+                                    } else if (key == HOME || requireShizuku()) {
                                         selectedTab = key
                                         openedSave = false
                                     }
                                 },
                                 onReselect = { key ->
                                     if (key == SEARCH) {
-                                        searchReturnTab = selectedTab
-                                        selectedTab = SEARCH
-                                    } else {
+                                        if (requireShizuku()) {
+                                            searchReturnTab = selectedTab
+                                            selectedTab = SEARCH
+                                        }
+                                    } else if (key == HOME || requireShizuku()) {
                                         selectedTab = key
                                         openedSave = false
                                     }
@@ -398,8 +481,8 @@ private fun MainShell(
                     label = "Glasmio page transition",
                 ) { route ->
                     when (route) {
-                        "$EDITOR:detail" -> SaveDetailPage(
-                            padding = padding, copy = copy,
+                        "$EDITOR:detail" -> selectedSave?.let { save -> SaveDetailPage(
+                            padding = padding, copy = copy, save = save,
                             newbucks = newbucks, onNewbucks = { newbucks = it },
                             health = health, onHealth = { health = it },
                             energy = energy, onEnergy = { energy = it },
@@ -417,19 +500,30 @@ private fun MainShell(
                             },
                             state = pageListState,
                             modifier = Modifier.fillMaxSize(),
-                        )
+                        ) }
                         EDITOR -> SavesPage(
                             padding, copy, pageListState, Modifier.fillMaxSize(),
-                        ) { openedSave = true }
+                            saves = saves, loading = savesLoading, error = savesError,
+                            onRefresh = {
+                                if (requireShizuku()) {
+                                    savesLoading = true
+                                    savesError = null
+                                }
+                            },
+                        ) { save -> selectedSave = save; openedSave = true }
                         BACKUPS -> BackupsPage(padding, copy, pageListState, Modifier.fillMaxSize())
                         SETTINGS -> SettingsPage(
                             padding, dark, copy, selectedLanguage, onDarkChange, onLanguageChange,
                             pageListState, Modifier.fillMaxSize(),
                         )
                         SEARCH -> SearchLandingPage(padding, copy, pageListState, Modifier.fillMaxSize()) { destination ->
-                            selectedTab = destination
+                            if (destination == HOME || requireShizuku()) selectedTab = destination
                         }
-                        else -> HomePage(padding, copy, pageListState, Modifier.fillMaxSize())
+                        else -> HomePage(
+                            padding, copy, pageListState, Modifier.fillMaxSize(),
+                            shizukuAvailable = shizukuAvailable, shizukuConnected = shizukuConnected,
+                            onConnect = ::requestShizuku,
+                        )
                     }
                     GlasmioPageTitle(route)
                 }
@@ -439,7 +533,10 @@ private fun MainShell(
 }
 
 @Composable
-private fun HomePage(padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier) {
+private fun HomePage(
+    padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier,
+    shizukuAvailable: Boolean, shizukuConnected: Boolean, onConnect: () -> Unit,
+) {
     GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
         item { Text("SRML Game Tools", fontSize = 34.sp, fontWeight = FontWeight.Bold) }
@@ -457,18 +554,22 @@ private fun HomePage(padding: PaddingValues, copy: Copy, state: LazyListState, m
         item {
             GlasmioGroupedList {
                 GlasmioListRow(
-                    title = copy.notConnected,
+                    title = when {
+                        shizukuConnected -> "Connected"
+                        shizukuAvailable -> "Permission required"
+                        else -> "Shizuku service unavailable"
+                    },
                     subtitle = "com.playdigious.slimerancher",
                     showTopSeparator = false,
                     leading = { SfIcon("lock.shield", null) },
-                    trailing = { SfIcon("exclamationmark.circle", null) },
+                    trailing = { SfIcon(if (shizukuConnected) "checkmark.circle.fill" else "exclamationmark.circle", null) },
                 )
             }
         }
         item { Spacer(Modifier.height(18.dp)) }
         item {
             GlasmioButton(
-                onClick = {}, modifier = Modifier.fillMaxWidth(),
+                onClick = onConnect, modifier = Modifier.fillMaxWidth(),
                 size = GlasmioButtonSize.Large, emphasis = GlassEmphasis.Prominent,
             ) {
                 SfIcon("link", null)
@@ -480,32 +581,42 @@ private fun HomePage(padding: PaddingValues, copy: Copy, state: LazyListState, m
 }
 
 @Composable
-private fun SavesPage(padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier, onOpen: () -> Unit) {
+private fun SavesPage(
+    padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier,
+    saves: List<SaveSlot>, loading: Boolean, error: String?, onRefresh: () -> Unit,
+    onOpen: (SaveSlot) -> Unit,
+) {
     GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
-        item { Spacer(Modifier.height(14.dp)) }
+        item { Spacer(Modifier.height(8.dp)) }
         item {
-            GlasmioGroupedList {
-                GlasmioListRow(
-                    title = "Demo Ranch · Slot 1",
-                    subtitle = copy.testSave,
-                    detail = "Demo",
-                    onClick = onOpen,
-                    showTopSeparator = false,
-                    leading = { SfIcon("gamecontroller", null) },
-                    trailing = { SfIcon("chevron.right", null) },
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(copy.saves, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(copy.savesHint, fontSize = 15.sp, color = Color(0xFF8E8E93))
             }
         }
-        item { Spacer(Modifier.height(12.dp)) }
-        item {
-            Text(copy.testHint, fontSize = 13.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(horizontal = 4.dp))
+        item { Spacer(Modifier.height(14.dp)) }
+        if (loading) {
+            item { Text("Loading save files…", color = Color(0xFF8E8E93)) }
+        } else if (error != null) {
+            item { GlasmioGroupedList { GlasmioListRow(title = "Unable to load saves", subtitle = error, showTopSeparator = false, leading = { SfIcon("exclamationmark.triangle", null) }) } }
+        } else if (saves.isEmpty()) {
+            item { GlasmioGroupedList { GlasmioListRow(title = copy.noSaves, subtitle = "No valid Slime Rancher save files were found in pt_saves.", showTopSeparator = false, leading = { SfIcon("tray", null) }) } }
+        } else {
+            items(saves, key = { it.fileName }) { save ->
+                GlasmioGroupedList { GlasmioListRow(title = save.displayName, subtitle = save.fileName, detail = save.sizeText, onClick = { onOpen(save) }, showTopSeparator = false, leading = { SfIcon("gamecontroller", null) }, trailing = { SfIcon("chevron.right", null) }) }
+                Spacer(Modifier.height(9.dp))
+            }
         }
+        item { Spacer(Modifier.height(10.dp)) }
+        item { GlasmioButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), size = GlasmioButtonSize.Large) { SfIcon("arrow.clockwise", null); Spacer(Modifier.width(8.dp)); Text(copy.refresh) } }
+        item { Spacer(Modifier.height(8.dp)) }
+        item { Text("Preview mode: field edits stay in memory only. Save files and backups are never written.", fontSize = 13.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(horizontal = 4.dp)) }
     }
 }
 
 @Composable
 private fun SaveDetailPage(
-    padding: PaddingValues, copy: Copy,
+    padding: PaddingValues, copy: Copy, save: SaveSlot,
     newbucks: String, onNewbucks: (String) -> Unit,
     health: String, onHealth: (String) -> Unit,
     energy: String, onEnergy: (String) -> Unit,
@@ -518,7 +629,7 @@ private fun SaveDetailPage(
         item { Spacer(Modifier.height(8.dp)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(copy.testSave, fontSize = 14.sp, color = Color(0xFF8E8E93))
+                Text("${save.fileName} · ${save.sizeText}", fontSize = 13.sp, color = Color(0xFF8E8E93))
                 Text(copy.player, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -580,7 +691,7 @@ private fun SaveDetailPage(
             }
         }
         item { Spacer(Modifier.height(10.dp)) }
-        item { Text(copy.testHint, fontSize = 13.sp, color = Color(0xFF8E8E93)) }
+        item { Text("Changes are temporary and will not be written to this save. No backup will be created.", fontSize = 13.sp, color = Color(0xFF8E8E93)) }
     }
 }
 
