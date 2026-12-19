@@ -431,7 +431,7 @@ object ItemCatalog {
 
     // Regular slimes that can be carried in the player's Vacpack.
     private val carryableSlimeIds = setOf(
-        1L, 2L, 3L, 21L, 31L, 37L, 51L, 59L, 72L, 79L,
+        1L, 2L, 3L, 31L, 37L, 51L, 59L, 72L, 79L,
         89L, 102L, 104L, 106L, 108L, 150L, 166L,
     )
 
