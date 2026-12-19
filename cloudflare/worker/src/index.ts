@@ -1,4 +1,4 @@
-import { Unzip, UnzipInflate, UnzipPassThrough } from "fflate";
+import { Unzip, UnzipInflate } from "fflate";
 
 interface R2ObjectBody {
   body: ReadableStream<Uint8Array>;
@@ -45,7 +45,9 @@ function hex(bytes: Uint8Array): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 async function sha256(bytes: Uint8Array): Promise<string> {
-  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+  const copy = new Uint8Array(bytes.length);
+  copy.set(bytes);
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", copy.buffer)));
 }
 function safeText(value: FormDataEntryValue | null, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -102,8 +104,7 @@ async function extractGameSave(zipBytes: Uint8Array): Promise<Uint8Array> {
     };
     file.start();
   });
-  UnzipInflate.register(unzip);
-  UnzipPassThrough.register(unzip);
+  unzip.register(UnzipInflate);
   try { unzip.push(zipBytes, true); } catch { throw new Error("Не удалось прочитать ZIP-архив"); }
   if (failure) throw failure;
   if (gameCount !== 1 || !game) throw new Error("В архиве не найден корректный gamesave-sav");
