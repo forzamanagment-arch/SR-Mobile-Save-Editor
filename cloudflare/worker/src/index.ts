@@ -1,13 +1,9 @@
 import { Unzip, UnzipInflate } from "fflate";
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 
 interface Env {
   DB: D1Database;
-  DBBYTE_ACCESS_KEY_ID?: string;
-  DBBYTE_SECRET_ACCESS_KEY?: string;
+  DBBYTE_TOKEN?: string;
   DBBYTE_BUCKET?: string;
-  DBBYTE_ENDPOINT?: string;
-  DBBYTE_REGION?: string;
   ALLOWED_ORIGIN?: string;
 }
 interface D1PreparedStatement {
@@ -24,22 +20,38 @@ const MAX_PHOTO = 1 * 1024 * 1024;
 const MAX_MULTIPART_BODY = 12 * 1024 * 1024;
 const MAX_EXPANDED = 24 * 1024 * 1024;
 const encoder = new TextEncoder();
-function storage(env: Env): S3Client {
-  if (!env.DBBYTE_ACCESS_KEY_ID || !env.DBBYTE_SECRET_ACCESS_KEY || !env.DBBYTE_BUCKET) {
-    throw new Error("DBByte storage is not configured");
-  }
-  return new S3Client({
-    endpoint: env.DBBYTE_ENDPOINT || "https://s3.dbbyte.com",
-    region: env.DBBYTE_REGION || "auto",
-    forcePathStyle: true,
-    credentials: {
-      accessKeyId: env.DBBYTE_ACCESS_KEY_ID,
-      secretAccessKey: env.DBBYTE_SECRET_ACCESS_KEY,
-    },
-  });
-}
 function bucket(env: Env): string {
   return env.DBBYTE_BUCKET || "srml-saves";
+}
+function dbbyteUrl(env: Env, action: string): string {
+  if (!env.DBBYTE_TOKEN) throw new Error("DBBYTE_TOKEN is not configured");
+  return `https://api.dbbyte.com/storage/${encodeURIComponent(bucket(env))}/${action}`;
+}
+async function uploadObject(env: Env, filename: string, bytes: Uint8Array, contentType: string): Promise<string> {
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: contentType }), filename);
+  const response = await fetch(dbbyteUrl(env, "upload"), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.DBBYTE_TOKEN}` },
+    body: form,
+  });
+  const result = await response.json().catch(() => ({})) as { key?: string; error?: string };
+  if (!response.ok || !result.key) throw new Error(result.error || `DBByte upload failed (${response.status})`);
+  return result.key;
+}
+async function downloadObject(env: Env, key: string): Promise<Response> {
+  const response = await fetch(dbbyteUrl(env, `download/${encodeURIComponent(key)}`), {
+    headers: { Authorization: `Bearer ${env.DBBYTE_TOKEN}` },
+  });
+  if (!response.ok) throw new Error(`DBByte download failed (${response.status})`);
+  return response;
+}
+async function deleteObject(env: Env, key: string): Promise<void> {
+  const response = await fetch(dbbyteUrl(env, `delete/${encodeURIComponent(key)}`), {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${env.DBBYTE_TOKEN}` },
+  });
+  if (!response.ok) throw new Error(`DBByte delete failed (${response.status})`);
 }
 
 
@@ -238,28 +250,29 @@ async function handle(request: Request, env: Env, origin: string): Promise<Respo
     const duplicate = await env.DB.prepare("SELECT id FROM saves WHERE sha256 = ?").bind(parsed.hash).first<{id:string}>();
     if (duplicate) return json({ error: "Это сохранение уже опубликовано", existingId: duplicate.id }, 409, origin);
 
-    let photoKey: string | null = null;
-    const photo = form.get("photo");
-    if (photo instanceof File && photo.size > 0) {
-      if (photo.size > MAX_PHOTO) return json({ error: "Фотография должна весить не больше 1 МБ" }, 413, origin);
-      const photoBytes = new Uint8Array(await photo.arrayBuffer());
-      const type = imageType(photoBytes);
-      if (!type) return json({ error: "Поддерживаются только JPEG, PNG и WebP" }, 415, origin);
-      photoKey = `photos/${randomId()}`;
-      await storage(env).send(new PutObjectCommand({ Bucket: bucket(env), Key: photoKey, Body: photoBytes, ContentType: type }));
-    }
     const id = randomId();
-    const objectKey = `saves/${id}`;
+    let photoKey: string | null = null;
+    let objectKey: string | null = null;
+    const photo = form.get("photo");
     const deleteToken = randomId() + randomId();
     const deleteTokenHash = await sha256(encoder.encode(deleteToken));
     try {
-      await storage(env).send(new PutObjectCommand({ Bucket: bucket(env), Key: objectKey, Body: file.stream(), ContentType: "application/zip" }));
+      if (photo instanceof File && photo.size > 0) {
+        if (photo.size > MAX_PHOTO) return json({ error: "Фотография должна весить не больше 1 МБ" }, 413, origin);
+        const photoBytes = new Uint8Array(await photo.arrayBuffer());
+        const type = imageType(photoBytes);
+        if (!type) return json({ error: "Поддерживаются только JPEG, PNG и WebP" }, 415, origin);
+        const ext = type === "image/jpeg" ? "jpg" : type === "image/png" ? "png" : "webp";
+        photoKey = await uploadObject(env, `cover-${id}.${ext}`, photoBytes, type);
+      }
+      const saveBytes = new Uint8Array(await file.arrayBuffer());
+      objectKey = await uploadObject(env, `save-${id}.zip`, saveBytes, "application/zip");
       await env.DB.prepare(
         "INSERT INTO saves (id,title,description,version,tags_json,sha256,object_key,photo_key,delete_token_hash,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)"
       ).bind(id,title,description,parsed.version,JSON.stringify(tags),parsed.hash,objectKey,photoKey,deleteTokenHash,new Date().toISOString()).run();
     } catch (e) {
-      await storage(env).send(new DeleteObjectCommand({ Bucket: bucket(env), Key: objectKey }));
-      if (photoKey) await storage(env).send(new DeleteObjectCommand({ Bucket: bucket(env), Key: photoKey }));
+      if (objectKey) await deleteObject(env, objectKey).catch(() => undefined);
+      if (photoKey) await deleteObject(env, photoKey).catch(() => undefined);
       throw e;
     }
     return json({ id, title, version: parsed.version, tags, deleteToken }, 201, origin);
@@ -297,9 +310,10 @@ async function handle(request: Request, env: Env, origin: string): Promise<Respo
   if (photoMatch && request.method === "GET") {
     const row = await env.DB.prepare("SELECT photo_key FROM saves WHERE id = ?").bind(photoMatch[1]).first<{photo_key:string|null}>();
     if (!row?.photo_key) return json({ error: "Фото не найдено" }, 404, origin);
-    const object = await storage(env).send(new GetObjectCommand({ Bucket: bucket(env), Key: row.photo_key }));
-    if (!object.Body) return json({ error: "Фото не найдено" }, 404, origin);
-    return new Response(object.Body.transformToWebStream(), { headers: { "content-type": object.ContentType || "application/octet-stream",
+    let object: Response;
+    try { object = await downloadObject(env, row.photo_key); }
+    catch { return json({ error: "Фото не найдено" }, 404, origin); }
+    return new Response(object.body, { headers: { "content-type": object.headers.get("content-type") || "application/octet-stream",
       "cache-control":"public, max-age=3600", "access-control-allow-origin":origin }});
   }
 
@@ -307,9 +321,10 @@ async function handle(request: Request, env: Env, origin: string): Promise<Respo
   if (downloadMatch && request.method === "GET") {
     const row = await env.DB.prepare("SELECT object_key,title FROM saves WHERE id = ?").bind(downloadMatch[1]).first<{object_key:string,title:string}>();
     if (!row) return json({ error: "Сохранение не найдено" }, 404, origin);
-    const object = await storage(env).send(new GetObjectCommand({ Bucket: bucket(env), Key: row.object_key }));
-    if (!object.Body) return json({ error: "Файл не найден" }, 404, origin);
-    return new Response(object.Body.transformToWebStream(), { headers: { "content-type":"application/zip",
+    let object: Response;
+    try { object = await downloadObject(env, row.object_key); }
+    catch { return json({ error: "Файл не найден" }, 404, origin); }
+    return new Response(object.body, { headers: { "content-type":"application/zip",
       "content-disposition": `attachment; filename="save-${downloadMatch[1]}.zip"`,
       "access-control-allow-origin":origin, "cache-control":"public, max-age=3600" }});
   }
@@ -323,9 +338,8 @@ async function handle(request: Request, env: Env, origin: string): Promise<Respo
       .bind(deleteMatch[1],tokenHash).first<{object_key:string,photo_key:string|null}>();
     if (!row) return json({ error: "Неверный токен или публикация не найдена" }, 403, origin);
     await env.DB.prepare("DELETE FROM saves WHERE id = ?").bind(deleteMatch[1]).run();
-    const s3 = storage(env);
-    await s3.send(new DeleteObjectCommand({ Bucket: bucket(env), Key: row.object_key }));
-    if (row.photo_key) await s3.send(new DeleteObjectCommand({ Bucket: bucket(env), Key: row.photo_key }));
+    await deleteObject(env, row.object_key);
+    if (row.photo_key) await deleteObject(env, row.photo_key);
     return json({ deleted:true },200,origin);
   }
   return json({ error: "Маршрут не найден" },404,origin);
