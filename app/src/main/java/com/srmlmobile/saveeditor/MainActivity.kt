@@ -706,9 +706,13 @@ private fun SaveDetailPage(
     keys: String, onKeys: (String) -> Unit,
     clubLevel: String, onClubLevel: (String) -> Unit,
     slots: List<InventorySlotDraft>, onSlotChange: (Int, InventorySlotDraft) -> Unit,
+    clubLevelEnabled: Boolean, saveLoading: Boolean, saveBusy: Boolean, saveMessage: String?,
+    onClearSlots: () -> Unit, onClearAll: () -> Unit, onSave: () -> Unit,
     state: LazyListState, modifier: Modifier,
-) {
+ ) {
+    val context = LocalContext.current
     var pickerSlot by remember { mutableStateOf<Int?>(null) }
+    var clubLevelFloat by remember(clubLevel) { mutableFloatStateOf(clubLevel.toFloatOrNull()?.coerceIn(0f, 28f) ?: 0f) }
     GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
         item {
@@ -718,17 +722,46 @@ private fun SaveDetailPage(
             }
         }
         item { Spacer(Modifier.height(14.dp)) }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatDraftCard(copy.newbucks, "dollarsign.circle", newbucks, onNewbucks, Modifier.weight(1f), "0")
-                    StatDraftCard(copy.health, "heart", health, onHealth, Modifier.weight(1f), "100")
+        if (saveLoading) {
+            item { Text("Читаю реальные поля сохранения…", color = Color(0xFF8E8E93)) }
+        } else {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        StatDraftCard(copy.newbucks, "dollarsign.circle", newbucks, onNewbucks, Modifier.weight(1f), "0")
+                        StatDraftCard(copy.health, "heart", health, onHealth, Modifier.weight(1f), "100")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        StatDraftCard(copy.keys, "key", keys, onKeys, Modifier.weight(1f), "0")
+                        StatDraftCard(copy.energy, "bolt", energy, onEnergy, Modifier.weight(1f), "100")
+                    }
+                    GlasmioGroupedList {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SfIcon("crown", null)
+                                Spacer(Modifier.width(10.dp))
+                                Text(copy.level, color = GlasmioTheme.colors.content, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.weight(1f))
+                                Text(if (clubLevelEnabled) clubLevelFloat.roundToInt().toString() else "—", color = GlasmioTheme.colors.content, fontWeight = FontWeight.SemiBold)
+                            }
+                            GlasmioSlider(
+                                value = clubLevelFloat,
+                                onValueChange = { value ->
+                                    clubLevelFloat = value.roundToInt().toFloat()
+                                    onClubLevel(clubLevelFloat.roundToInt().toString())
+                                },
+                                valueRange = 0f..28f,
+                                trackConfiguration = GlasmioSliderTrackConfiguration(numberOfTicks = 29, allowsTickValuesOnly = true),
+                                enabled = clubLevelEnabled,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                if (clubLevelEnabled) "0–28" else "Уровень клуба не найден в этом сохранении",
+                                color = GlasmioTheme.colors.secondaryContent,
+                            )
+                        }
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatDraftCard(copy.keys, "key", keys, onKeys, Modifier.weight(1f), "0")
-                    StatDraftCard(copy.energy, "bolt", energy, onEnergy, Modifier.weight(1f), "100")
-                }
-                StatDraftCard(copy.level, "crown", clubLevel, onClubLevel, Modifier.fillMaxWidth(), "0–28")
             }
         }
         item { Spacer(Modifier.height(22.dp)) }
@@ -741,11 +774,18 @@ private fun SaveDetailPage(
                     val itemName = if (itemId == null) {
                         if (copy === russian) "Пусто" else "Empty"
                     } else ItemCatalog.localizedName(itemId, copy === russian)
+                    val itemBitmap = remember(itemId) {
+                        if (itemId == null || itemId == 0L) null
+                        else GameAssets.icon(context, *ItemCatalog.iconHints(itemId).toTypedArray())?.asImageBitmap()
+                    }
                     GlasmioListRow(
                         title = if (index == 4) "Water (L)" else "Slot " + (index + 1),
-                        subtitle = if (itemId == null) itemName else itemName + "  ·  ID " + itemId + "  ·  ×" + slot.count.ifBlank { "0" },
+                        subtitle = if (itemId == null || itemId == 0L) itemName else itemName + "  ·  ID " + itemId + "  ·  ×" + slot.count.ifBlank { "0" },
                         showTopSeparator = index > 0,
-                        systemName = if (index == 4) "drop" else "shippingbox",
+                        leading = {
+                            if (itemBitmap != null) Image(itemBitmap, contentDescription = itemName, modifier = Modifier.size(28.dp))
+                            else SfIcon(if (index == 4) "drop" else "shippingbox", null)
+                        },
                         onClick = { pickerSlot = index },
                         trailing = { SfIcon("chevron.right", null) },
                     )
@@ -754,22 +794,50 @@ private fun SaveDetailPage(
         }
         item { Spacer(Modifier.height(20.dp)) }
         item {
-            GlasmioButton(
-                onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth(),
-                size = GlasmioButtonSize.Large, emphasis = GlassEmphasis.Prominent,
-            ) {
-                SfIcon("checkmark", null)
-                Spacer(Modifier.width(8.dp))
-                Text(copy.saveChanges)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlasmioButton(
+                    onClick = onClearSlots,
+                    modifier = Modifier.fillMaxWidth(),
+                    size = GlasmioButtonSize.Large,
+                    emphasis = GlassEmphasis.Prominent,
+                    destructive = true,
+                ) {
+                    SfIcon("trash", null, tint = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (copy === russian) "Очистить все слоты" else "Clear all slots", color = Color.White)
+                }
+                GlasmioButton(
+                    onClick = onClearAll,
+                    modifier = Modifier.fillMaxWidth(),
+                    size = GlasmioButtonSize.Large,
+                    emphasis = GlassEmphasis.Prominent,
+                    destructive = true,
+                ) {
+                    SfIcon("trash.slash", null, tint = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (copy === russian) "Очистить все" else "Clear all", color = Color.White)
+                }
+                GlasmioButton(
+                    onClick = onSave,
+                    enabled = !saveBusy && !saveLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                    size = GlasmioButtonSize.Large,
+                    emphasis = GlassEmphasis.Prominent,
+                ) {
+                    SfIcon(if (saveBusy) "clock" else "checkmark", null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (saveBusy) "Сохранение…" else "Сохранить все изменения")
+                }
             }
         }
-        item { Spacer(Modifier.height(10.dp)) }
-        item { Text("Changes are temporary and will not be written to this save. No backup will be created.", fontSize = 13.sp, color = Color(0xFF8E8E93)) }
+        saveMessage?.let { message ->
+            item { Text(message, fontSize = 13.sp, color = if (message.startsWith("Ошибка") || message.startsWith("Не удалось")) Color(0xFFFF6B6B) else Color(0xFF8E8E93)) }
+        }
     }
     pickerSlot?.let { index ->
         val slot = slots[index]
         InventoryItemPickerDialog(
-            currentId = slot.id ?: if (index == 4) 48L else 0L,
+            currentId = slot.id ?: 0L,
             currentCount = slot.count.toLongOrNull() ?: 0L,
             waterOnly = index == 4,
             russian = copy === russian,
