@@ -537,7 +537,7 @@ private fun SaveDetailPage(
 
 @Composable
 private fun BackupsPage(padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier) {
-    GlasmioListPage(contentPadding = padding) {
+    GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -582,8 +582,9 @@ private fun BackupsPage(padding: PaddingValues, copy: Copy, state: LazyListState
 private fun SettingsPage(
     padding: PaddingValues, dark: Boolean, copy: Copy, selectedLanguage: String,
     onDarkChange: (Boolean) -> Unit, onLanguageChange: (String) -> Unit,
+    state: LazyListState, modifier: Modifier,
 ) {
-    GlasmioListPage(contentPadding = padding) {
+    GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
         item { Text(copy.appearance, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
         item { Spacer(Modifier.height(10.dp)) }
