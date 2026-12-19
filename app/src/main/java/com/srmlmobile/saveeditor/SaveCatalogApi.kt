@@ -26,7 +26,7 @@ internal data class CatalogEntry(
 internal object SaveCatalogApi {
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val READ_TIMEOUT_MS = 45_000
-    private const val MAX_PUBLICATION_BYTES = 4_5 * 1024 * 1024
+    private const val MAX_PUBLICATION_BYTES = (4 * 1024 * 1024) + (512 * 1024)
 
     fun isConfigured(): Boolean = BuildConfig.CATALOG_API_BASE_URL.startsWith("https://")
 
