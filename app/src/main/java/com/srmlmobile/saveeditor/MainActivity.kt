@@ -1,21 +1,17 @@
 package com.srmlmobile.saveeditor
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
@@ -65,13 +61,14 @@ private val SfProDisplay = FontFamily(
     Font(R.font.sfpro_black_italic, FontWeight.Black, FontStyle.Italic),
 )
 
-private val AppBackgroundDark = Color(0xFF000000)
-private val AppSurfaceDark = Color(0xFF1C1C1E)
-private val AppBackgroundLight = Color(0xFFF2F1F6)
-private val AppSurfaceLight = Color(0xFFFFFFFF)
-private const val TAB_HOME = "home"
-private const val TAB_SETTINGS = "settings"
-private const val TAB_ABOUT = "about"
+private val BackgroundDark = Color(0xFF000000)
+private val SurfaceDark = Color(0xFF1C1C1E)
+private val BackgroundLight = Color(0xFFF2F1F6)
+private val SurfaceLight = Color(0xFFFFFFFF)
+private const val HOME = "home"
+private const val EDITOR = "editor"
+private const val BACKUPS = "backups"
+private const val SETTINGS = "settings"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,10 +78,10 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("srml_settings", MODE_PRIVATE)
         setContent {
             var dark by remember { mutableStateOf(prefs.getBoolean("dark_appearance", true)) }
-            val bg = if (dark) AppBackgroundDark else AppBackgroundLight
-            val surface = if (dark) AppSurfaceDark else AppSurfaceLight
+            val background = if (dark) BackgroundDark else BackgroundLight
+            val surface = if (dark) SurfaceDark else SurfaceLight
             val colors = defaultGlassColors(dark, Color(0xFF0A84FF)).copy(
-                groupedBackground = bg,
+                groupedBackground = background,
                 elevatedBackground = surface,
                 container = surface,
                 prominentContainer = Color(0xFF0A84FF),
@@ -101,10 +98,6 @@ class MainActivity : ComponentActivity() {
                         dark = it
                         prefs.edit().putBoolean("dark_appearance", it).apply()
                     },
-                    onOpenEditor = { startActivity(Intent(this, SaveEditorActivity::class.java)) },
-                    onOpenConverter = { startActivity(Intent(this, SaveConverterActivity::class.java)) },
-                    onOpenAnalyzer = { startActivity(Intent(this, SaveAnalyzerActivity::class.java)) },
-                    onOpenLegacyTools = { startActivity(Intent(this, LegacyMainActivity::class.java)) },
                 )
             }
         }
@@ -112,46 +105,40 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MainShell(
-    dark: Boolean,
-    onDarkChange: (Boolean) -> Unit,
-    onOpenEditor: () -> Unit,
-    onOpenConverter: () -> Unit,
-    onOpenAnalyzer: () -> Unit,
-    onOpenLegacyTools: () -> Unit,
-) {
-    var selectedTab by remember { mutableStateOf(TAB_HOME) }
-    var compactProgress by remember { mutableFloatStateOf(0f) }
+private fun MainShell(dark: Boolean, onDarkChange: (Boolean) -> Unit) {
+    var selectedTab by remember { mutableStateOf(HOME) }
     val tabs = remember {
         listOf(
-            GlasmioTabItem(TAB_HOME, "Home", SfSymbol.House),
-            GlasmioTabItem(TAB_SETTINGS, "Settings", SfSymbol.Gearshape),
-            GlasmioTabItem(TAB_ABOUT, "About", SfSymbol.InfoCircle),
+            GlasmioTabItem(HOME, "Home", SfSymbol.House),
+            GlasmioTabItem(EDITOR, "Editor", SfSymbol.SquareAndPencil),
+            GlasmioTabItem(BACKUPS, "Backups", SfSymbol.Archivebox),
+            GlasmioTabItem(SETTINGS, "Settings", SfSymbol.Gearshape),
         )
+    }
+    val pageTitle = when (selectedTab) {
+        EDITOR -> "Save Editor"
+        BACKUPS -> "Backups"
+        SETTINGS -> "Settings"
+        else -> "SRML Game Tools"
     }
     GlasmioScaffold(
         modifier = Modifier.fillMaxSize(),
         edgeBlur = true,
-        containerColor = if (dark) AppBackgroundDark else AppBackgroundLight,
+        containerColor = if (dark) BackgroundDark else BackgroundLight,
         topBar = {
             Row(
                 Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        when (selectedTab) {
-                            TAB_SETTINGS -> "Settings"
-                            TAB_ABOUT -> "About"
-                            else -> "SRML Game Tools"
-                        },
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (dark) Color.White else Color.Black,
-                    )
-                }
+                Text(
+                    pageTitle,
+                    modifier = Modifier.weight(1f),
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (dark) Color.White else Color.Black,
+                )
                 GlasmioIconButton(onClick = { onDarkChange(!dark) }) {
-                    SfIcon(if (dark) "sun.max" else "moon", null)
+                    SfIcon(if (dark) "sun.max" else "moon", "Переключить тему")
                 }
             }
         },
@@ -170,86 +157,52 @@ private fun MainShell(
                     compactProgress = remember { mutableFloatStateOf(0f) },
                     compactSize = 44.dp,
                     style = GlasmioNavigationBarStyle.Portrait,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.width(10.dp))
-                GlasmioIconButton(onClick = { selectedTab = TAB_HOME }) {
-                    SfIcon("magnifyingglass", "Search")
-                }
             }
         },
     ) { scaffoldPadding ->
         when (selectedTab) {
-            TAB_SETTINGS -> SettingsPage(
-                dark = dark,
-                onDarkChange = onDarkChange,
-                padding = scaffoldPadding,
-            )
-            TAB_ABOUT -> AboutPage(padding = scaffoldPadding)
-            else -> HomePage(
-                padding = scaffoldPadding,
-                onOpenEditor = onOpenEditor,
-                onOpenConverter = onOpenConverter,
-                onOpenAnalyzer = onOpenAnalyzer,
-                onOpenLegacyTools = onOpenLegacyTools,
-            )
+            EDITOR -> EditorPage(scaffoldPadding)
+            BACKUPS -> BackupsPage(scaffoldPadding)
+            SETTINGS -> SettingsPage(dark, onDarkChange, scaffoldPadding)
+            else -> HomePage(scaffoldPadding, onNavigate = { selectedTab = it })
         }
     }
 }
 
 @Composable
-private fun HomePage(
-    padding: PaddingValues,
-    onOpenEditor: () -> Unit,
-    onOpenConverter: () -> Unit,
-    onOpenAnalyzer: () -> Unit,
-    onOpenLegacyTools: () -> Unit,
-) {
-    GlasmioListPage(contentPadding = PaddingValues(
-        start = 20.dp,
-        top = padding.calculateTopPadding() + 16.dp,
-        end = 20.dp,
-        bottom = padding.calculateBottomPadding() + 20.dp,
-    )) {
+private fun HomePage(padding: PaddingValues, onNavigate: (String) -> Unit) {
+    GlasmioListPage(contentPadding = pagePadding(padding)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Slime Rancher Mobile", fontSize = 16.sp, color = Color(0xFF8E8E93))
                 Text("Save tools", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                Text("Редактирование, анализ и перенос сохранений.", fontSize = 16.sp, color = Color(0xFF8E8E93))
+                Text("Управление мирами и резервными копиями.", fontSize = 16.sp, color = Color(0xFF8E8E93))
             }
         }
         item {
             GlasmioGroupedList {
                 GlasmioListRow(
                     title = "Редактор сохранений",
-                    subtitle = "Newbucks, ключи, параметры и инвентарь",
-                    onClick = onOpenEditor,
+                    subtitle = "Параметры игрока, клуб 7Zee и инвентарь",
+                    onClick = { onNavigate(EDITOR) },
                     showTopSeparator = false,
+                    leading = { SfIcon("square.and.pencil", null) },
                     trailing = { SfIcon("chevron.right", null) },
                 )
                 GlasmioListRow(
-                    title = "PC → Mobile",
-                    subtitle = "Перенос сохранения с ПК на Android",
-                    onClick = onOpenConverter,
-                    trailing = { SfIcon("chevron.right", null) },
-                )
-                GlasmioListRow(
-                    title = "Анализатор",
-                    subtitle = "Просмотр структуры сохранения без изменений",
-                    onClick = onOpenAnalyzer,
-                    trailing = { SfIcon("chevron.right", null) },
-                )
-                GlasmioListRow(
-                    title = "Резервные копии и инструменты",
-                    subtitle = "Shizuku, обнаружение сохранений и восстановление",
-                    onClick = onOpenLegacyTools,
+                    title = "Резервные копии",
+                    subtitle = "Просмотр и восстановление копий миров",
+                    onClick = { onNavigate(BACKUPS) },
+                    leading = { SfIcon("archivebox", null) },
                     trailing = { SfIcon("chevron.right", null) },
                 )
             }
         }
         item {
             GlasmioButton(
-                onClick = onOpenEditor,
+                onClick = { onNavigate(EDITOR) },
                 modifier = Modifier.fillMaxWidth(),
                 size = GlasmioButtonSize.Large,
                 emphasis = GlassEmphasis.Prominent,
@@ -262,10 +215,11 @@ private fun HomePage(
         item {
             GlasmioGroupedList {
                 GlasmioListRow(
-                    title = "Доступ к файлам игры",
-                    subtitle = "Для операций с папкой игры требуется Shizuku.",
+                    title = "Shizuku",
+                    subtitle = "Подключение для доступа к папке сохранений",
                     showTopSeparator = false,
                     leading = { SfIcon("lock.shield", null) },
+                    trailing = { Text("Не подключён", color = Color(0xFF8E8E93), fontSize = 13.sp) },
                 )
             }
         }
@@ -273,17 +227,152 @@ private fun HomePage(
 }
 
 @Composable
-private fun SettingsPage(
-    dark: Boolean,
-    onDarkChange: (Boolean) -> Unit,
-    padding: PaddingValues,
-) {
-    GlasmioListPage(contentPadding = PaddingValues(
-        start = 20.dp,
-        top = padding.calculateTopPadding() + 16.dp,
-        end = 20.dp,
-        bottom = padding.calculateBottomPadding() + 20.dp,
-    )) {
+private fun EditorPage(padding: PaddingValues) {
+    GlasmioListPage(contentPadding = pagePadding(padding)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Управление миром", fontSize = 15.sp, color = Color(0xFF8E8E93))
+                Text("Редактор сохранения", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text("Выбери мир, чтобы просмотреть доступные параметры.", fontSize = 15.sp, color = Color(0xFF8E8E93))
+            }
+        }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow(
+                    title = "Выбрать сохранение",
+                    subtitle = "Список миров из pt_saves",
+                    onClick = {},
+                    showTopSeparator = false,
+                    leading = { SfIcon("folder", null) },
+                    trailing = { SfIcon("chevron.right", null) },
+                )
+                GlasmioListRow(
+                    title = "Создать резервную копию перед изменением",
+                    subtitle = "Исходный файл останется в папке игры",
+                    onClick = {},
+                    leading = { SfIcon("lock.shield", null) },
+                    trailing = { GlasmioSwitch(checked = true, onCheckedChange = {}) },
+                )
+            }
+        }
+        item {
+            Text("ПАРАМЕТРЫ ИГРОКА", fontSize = 13.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(start = 4.dp))
+        }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow("Newbucks", detail = "—", showTopSeparator = false, leading = { SfIcon("dollarsign.circle", null) })
+                GlasmioListRow("Здоровье", detail = "—", leading = { SfIcon("heart", null) })
+                GlasmioListRow("Энергия", detail = "—", leading = { SfIcon("bolt", null) })
+                GlasmioListRow("Ключи", detail = "—", leading = { SfIcon("key", null) })
+            }
+        }
+        item {
+            Text("КЛУБ 7ZEE", fontSize = 13.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(start = 4.dp))
+        }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow("Уровень клуба", detail = "— / 28", showTopSeparator = false, leading = { SfIcon("crown", null) })
+            }
+        }
+        item {
+            Text("ИНВЕНТАРЬ", fontSize = 13.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(start = 4.dp))
+        }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow("Слот 1", detail = "Пусто", showTopSeparator = false, leading = { SfIcon("shippingbox", null) }, trailing = { SfIcon("plus.circle", null) })
+                GlasmioListRow("Слот 2", detail = "Пусто", leading = { SfIcon("shippingbox", null) }, trailing = { SfIcon("plus.circle", null) })
+                GlasmioListRow("Слот 3", detail = "Пусто", leading = { SfIcon("shippingbox", null) }, trailing = { SfIcon("plus.circle", null) })
+                GlasmioListRow("Слот 4", detail = "Пусто", leading = { SfIcon("shippingbox", null) }, trailing = { SfIcon("plus.circle", null) })
+                GlasmioListRow("Вода", detail = "—", leading = { SfIcon("drop", null) }, trailing = { SfIcon("plus.circle", null) })
+            }
+        }
+        item {
+            GlasmioButton(
+                onClick = {},
+                modifier = Modifier.fillMaxWidth(),
+                size = GlasmioButtonSize.Large,
+                emphasis = GlassEmphasis.Prominent,
+            ) {
+                SfIcon("checkmark", null)
+                Spacer(Modifier.width(8.dp))
+                Text("Сохранить изменения")
+            }
+        }
+        item {
+            Text("Пока это макет интерфейса. Чтение и запись сохранений будут подключены отдельно.", fontSize = 13.sp, color = Color(0xFF8E8E93))
+        }
+    }
+}
+
+@Composable
+private fun BackupsPage(padding: PaddingValues) {
+    GlasmioListPage(contentPadding = pagePadding(padding)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Защита данных", fontSize = 15.sp, color = Color(0xFF8E8E93))
+                Text("Резервные копии", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text("Копии сохранений Slime Rancher Mobile.", fontSize = 15.sp, color = Color(0xFF8E8E93))
+            }
+        }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow("Расположение", detail = "Android/data/com.playdigious.slimerancher/files/Backup", showTopSeparator = false, leading = { SfIcon("folder", null) })
+                GlasmioListRow("Всего копий", detail = "—", leading = { SfIcon("archivebox", null) })
+            }
+        }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow(
+                    title = "Резервная копия pt_saves",
+                    subtitle = "Полная копия папки со всеми мирами",
+                    showTopSeparator = false,
+                    leading = { SfIcon("externaldrive", null) },
+                    trailing = { SfIcon("chevron.right", null) },
+                    onClick = {},
+                )
+            }
+        }
+        item {
+            Text("СПИСОК КОПИЙ", fontSize = 13.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(start = 4.dp))
+        }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow(
+                    title = "Резервные копии не загружены",
+                    subtitle = "Подключение Shizuku и просмотр файлов будут подключены на следующем этапе.",
+                    showTopSeparator = false,
+                    leading = { SfIcon("archivebox", null) },
+                )
+            }
+        }
+        item {
+            GlasmioButton(
+                onClick = {},
+                modifier = Modifier.fillMaxWidth(),
+                size = GlasmioButtonSize.Large,
+            ) {
+                SfIcon("arrow.clockwise", null)
+                Spacer(Modifier.width(8.dp))
+                Text("Обновить список")
+            }
+        }
+        item {
+            GlasmioButton(
+                onClick = {},
+                modifier = Modifier.fillMaxWidth(),
+                size = GlasmioButtonSize.Large,
+            ) {
+                SfIcon("trash", null)
+                Spacer(Modifier.width(8.dp))
+                Text("Очистить папку Backup")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(dark: Boolean, onDarkChange: (Boolean) -> Unit, padding: PaddingValues) {
+    GlasmioListPage(contentPadding = pagePadding(padding)) {
         item {
             Text("Appearance", fontSize = 14.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(start = 4.dp))
         }
@@ -298,36 +387,19 @@ private fun SettingsPage(
         }
         item {
             GlasmioGroupedList {
-                GlasmioListRow("Интерфейс Glasmio", detail = "0.1.7", showTopSeparator = false)
+                GlasmioListRow("Интерфейс", detail = "Glasmio 0.1.7", showTopSeparator = false)
                 GlasmioListRow("Шрифт", detail = "SF Pro Display")
                 GlasmioListRow("Иконки", detail = "SF Symbols")
+                GlasmioListRow("Редактор", detail = "В разработке")
+                GlasmioListRow("Резервные копии", detail = "В разработке")
             }
         }
     }
 }
 
-@Composable
-private fun AboutPage(padding: PaddingValues) {
-    GlasmioListPage(contentPadding = PaddingValues(
-        start = 20.dp,
-        top = padding.calculateTopPadding() + 16.dp,
-        end = 20.dp,
-        bottom = padding.calculateBottomPadding() + 20.dp,
-    )) {
-        item {
-            GlasmioGroupedList {
-                GlasmioListRow("SRML Game Tools", detail = "0.3 · Glasmio", showTopSeparator = false)
-                GlasmioListRow("UI framework", detail = "Glasmio 0.1.7")
-                GlasmioListRow("Typography", detail = "SF Pro Display")
-                GlasmioListRow("Symbols", detail = "SF Symbols")
-            }
-        }
-        item {
-            GlasmioButton(onClick = { }, modifier = Modifier.fillMaxWidth(), size = GlasmioButtonSize.Large) {
-                SfIcon("info.circle", null)
-                Spacer(Modifier.width(8.dp))
-                Text("SRML Game Tools")
-            }
-        }
-    }
-}
+private fun pagePadding(padding: PaddingValues) = PaddingValues(
+    start = 20.dp,
+    top = padding.calculateTopPadding() + 16.dp,
+    end = 20.dp,
+    bottom = padding.calculateBottomPadding() + 20.dp,
+)
