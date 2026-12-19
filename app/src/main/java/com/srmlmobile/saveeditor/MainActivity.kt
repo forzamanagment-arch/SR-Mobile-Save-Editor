@@ -208,16 +208,16 @@ private fun MainShell(
     var openedSave by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf(TextFieldValue("")) }
     var searchSourceBounds by remember { mutableStateOf<Rect?>(null) }
-    var newbucks by remember { mutableStateOf("12500") }
-    var health by remember { mutableStateOf("100") }
-    var energy by remember { mutableStateOf("100") }
-    var keys by remember { mutableStateOf("4") }
-    var clubLevel by remember { mutableStateOf("12") }
-    var slot1 by remember { mutableStateOf("Pink Slime Plort") }
-    var slot2 by remember { mutableStateOf("Rock Slime Plort") }
-    var slot3 by remember { mutableStateOf("Pogo Fruit") }
+    var newbucks by remember { mutableStateOf("") }
+    var health by remember { mutableStateOf("") }
+    var energy by remember { mutableStateOf("") }
+    var keys by remember { mutableStateOf("") }
+    var clubLevel by remember { mutableStateOf("") }
+    var slot1 by remember { mutableStateOf("") }
+    var slot2 by remember { mutableStateOf("") }
+    var slot3 by remember { mutableStateOf("") }
     var slot4 by remember { mutableStateOf("") }
-    var water by remember { mutableStateOf("5") }
+    var water by remember { mutableStateOf("") }
 
     val permissionListener = remember(activity) {
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
@@ -632,7 +632,7 @@ private fun SaveDetailPage(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("${save.fileName} · ${save.sizeText}", fontSize = 13.sp, color = Color(0xFF8E8E93))
-                Text(copy.player, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text("Editable draft", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         item { Spacer(Modifier.height(14.dp)) }
