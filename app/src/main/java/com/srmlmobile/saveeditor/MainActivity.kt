@@ -434,6 +434,8 @@ private fun MainShell(
 private fun HomePage(padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier) {
     GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
+        item { Text("SRML Game Tools", fontSize = 34.sp, fontWeight = FontWeight.Bold) }
+        item { Spacer(Modifier.height(18.dp)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(copy.shizuku, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -580,7 +582,7 @@ private fun BackupsPage(padding: PaddingValues, copy: Copy, state: LazyListState
         item { Spacer(Modifier.height(8.dp)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(copy.backups, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(copy.backups, fontSize = 34.sp, fontWeight = FontWeight.Bold)
                 Text(copy.backupsHint, fontSize = 16.sp, color = Color(0xFF8E8E93))
             }
         }
@@ -625,6 +627,8 @@ private fun SettingsPage(
 ) {
     GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
+        item { Text(copy.settings, fontSize = 34.sp, fontWeight = FontWeight.Bold) }
+        item { Spacer(Modifier.height(20.dp)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
