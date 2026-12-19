@@ -163,7 +163,6 @@ class MainActivity : ComponentActivity() {
 private fun MainShell(
     dark: Boolean, copy: Copy, selectedLanguage: String,
     onDarkChange: (Boolean) -> Unit, onLanguageChange: (String) -> Unit,
-    state: LazyListState, modifier: Modifier,
 ) {
     var selectedTab by remember { mutableStateOf(HOME) }
     var searchReturnTab by remember { mutableStateOf(HOME) }
@@ -433,7 +432,7 @@ private fun HomePage(padding: PaddingValues, copy: Copy, state: LazyListState, m
 
 @Composable
 private fun SavesPage(padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier, onOpen: () -> Unit) {
-    GlasmioListPage(contentPadding = padding) {
+    GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(14.dp)) }
         item {
             GlasmioGroupedList {
@@ -466,7 +465,7 @@ private fun SaveDetailPage(
     slots: List<String>, onSlotChange: (Int, String) -> Unit,
     state: LazyListState, modifier: Modifier,
 ) {
-    GlasmioListPage(contentPadding = padding) {
+    GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
