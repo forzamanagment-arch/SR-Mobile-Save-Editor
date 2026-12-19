@@ -596,6 +596,7 @@ private fun MainShell(
                     when (route) {
                         "$EDITOR:detail" -> selectedSave?.let { save -> SaveDetailPage(
                             padding = padding, copy = copy, save = save,
+                            gameVersion = saveDocument?.gameVersion,
                             newbucks = newbucks, onNewbucks = { newbucks = it },
                             health = health, onHealth = { health = it },
                             energy = energy, onEnergy = { energy = it },
@@ -755,7 +756,7 @@ private fun SavesPage(
 
 @Composable
 private fun SaveDetailPage(
-    padding: PaddingValues, copy: Copy, save: SaveSlot,
+    padding: PaddingValues, copy: Copy, save: SaveSlot, gameVersion: String?,
     newbucks: String, onNewbucks: (String) -> Unit,
     health: String, onHealth: (String) -> Unit,
     energy: String, onEnergy: (String) -> Unit,
@@ -775,6 +776,10 @@ private fun SaveDetailPage(
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("${save.fileName} · ${save.sizeText}", fontSize = 13.sp, color = Color(0xFF8E8E93))
                 Text(if (copy === russian) "Редактирование сохранения" else "Editing save", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (gameVersion != null) "Версия игры: $gameVersion" else "Версия игры: не определена",
+                    fontSize = 13.sp, color = Color(0xFF8E8E93),
+                )
             }
         }
         item { Spacer(Modifier.height(14.dp)) }
