@@ -109,6 +109,15 @@ async function parseSave(file: File): Promise<{ version: string; hash: string }>
   const end = Math.min(game.length, players[0] + 6000);
   while ((cursor = findBytes(game, inventoryMarker, cursor, end)) >= 0) { inventoryCount++; cursor++; }
   if (inventoryCount < 4) throw new Error("Найдено меньше четырёх записей инвентаря");
+  cursor = players[0];
+  let validRecords = 0;
+  while ((cursor = findBytes(game, inventoryMarker, cursor, end)) >= 0) {
+    const idOffset = cursor + inventoryMarker.length;
+    const countOffset = idOffset + 4;
+    if (countOffset + 4 <= game.length) validRecords++;
+    cursor++;
+  }
+  if (validRecords < 4) throw new Error("Повреждены записи инвентаря");
   return { version, hash: await sha256(bytes) };
 }
 function imageType(bytes: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | null {
@@ -182,12 +191,22 @@ async function handle(request: Request, env: Env, origin: string): Promise<Respo
       `SELECT id,title,description,version,tags_json,photo_key,created_at FROM saves
        WHERE (? = '' OR title LIKE '%' || ? || '%' OR description LIKE '%' || ? || '%')
        AND (? = '' OR version = ?)
+       AND (? = '' OR EXISTS (SELECT 1 FROM json_each(saves.tags_json) WHERE value = ?))
        ORDER BY created_at DESC LIMIT ? OFFSET ?`
-    ).bind(q,q,q,version,version,limit,(page-1)*limit).all();
-    const items = (rows.results || []).filter((row: any) => !tag || JSON.parse(String(row.tags_json)).includes(tag))
-      .map((row: any) => ({ id:row.id,title:row.title,description:row.description,version:row.version,
-        tags:JSON.parse(String(row.tags_json)),photoUrl:row.photo_key ? `/api/photo/${row.id}` : null,createdAt:row.created_at }));
+    ).bind(q,q,q,version,version,tag,tag,limit,(page-1)*limit).all();
+    const items = (rows.results || []).map((row: any) => ({ id:row.id,title:row.title,description:row.description,version:row.version,
+      tags:JSON.parse(String(row.tags_json)),photoUrl:row.photo_key ? `/api/photo/${row.id}` : null,createdAt:row.created_at }));
     return json({ items, page, limit }, 200, origin);
+  }
+
+  const detailMatch = url.pathname.match(/^\\/api\\/saves\\/([\\w-]+)$/);
+  if (detailMatch && request.method === "GET") {
+    const row = await env.DB.prepare(
+      "SELECT id,title,description,version,tags_json,photo_key,created_at FROM saves WHERE id = ?"
+    ).bind(detailMatch[1]).first<any>();
+    if (!row) return json({ error: "Сохранение не найдено" }, 404, origin);
+    return json({ id:row.id,title:row.title,description:row.description,version:row.version,
+      tags:JSON.parse(String(row.tags_json)),photoUrl:row.photo_key ? `/api/photo/${row.id}` : null,createdAt:row.created_at },200,origin);
   }
 
   const photoMatch = url.pathname.match(/^\/api\/photo\/([\w-]+)$/);
