@@ -345,7 +345,7 @@ private fun MainShell(
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val output = SaveDataCodec.build(document, draft)
-                    ShizukuFileAccess.writeWithBackup(selected.path, output)
+                    ShizukuFileAccess.writeWithBackup(selected.path, output, document.originalSha256)
                 }
             }
             saveBusy = false
