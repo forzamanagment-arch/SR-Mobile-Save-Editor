@@ -5,6 +5,13 @@ import android.graphics.Typeface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -199,7 +206,7 @@ private fun MainShell(
         enabled = selectedTab != SEARCH,
     )
     val navigationBackdrop = rememberLayerBackdrop()
-    val headerMotion = remember { GlasmioNavHeaderMotion("root") }
+    val headerMotion = remember { GlasmioNavHeaderMotion(HOME) }
     val searchTransition = rememberGlasmioSearchTransition(selectedTab == SEARCH)
     val searchMorph = searchTransition.progressState.value.coerceIn(0f, 1f)
 
@@ -214,21 +221,31 @@ private fun MainShell(
     val bottomContentPadding = bottomBarInsets.asPaddingValues().calculateBottomPadding() +
         bottomBarStyle.surfaceHeight + bottomBarMargin
 
-    val tabs = remember(copy) {
+    val tabs = remember(copy, selectedTab) {
         listOf(
-            GlasmioTabItem(HOME, copy.home, SfSymbol.House),
+            GlasmioTabItem(HOME, copy.home, if (selectedTab == HOME) SfSymbol.HouseFilled else SfSymbol.House),
             GlasmioTabItem(EDITOR, copy.editor, SfSymbol.SquareStack),
             GlasmioTabItem(BACKUPS, copy.backups, SfSymbol.Download),
             GlasmioTabItem(SETTINGS, copy.settings, SfSymbol.Gearshape),
         )
     }
-    val title = when {
-        openedSave -> "Demo Ranch · Slot 1"
-        selectedTab == EDITOR -> copy.editor
-        selectedTab == BACKUPS -> copy.backups
-        selectedTab == SETTINGS -> copy.settings
-        selectedTab == SEARCH -> copy.search
-        else -> "SRML Game Tools"
+    val activeHeaderKey = when {
+        selectedTab == SEARCH -> SEARCH
+        openedSave -> "$EDITOR:detail"
+        else -> selectedTab
+    }
+    LaunchedEffect(activeHeaderKey) {
+        val from = headerMotion.interactionKey
+        if (from != activeHeaderKey) {
+            val operation = when {
+                from == "$EDITOR:detail" && activeHeaderKey == EDITOR -> GlasmioNavigationOperation.Pop
+                from == EDITOR && activeHeaderKey == "$EDITOR:detail" -> GlasmioNavigationOperation.Push
+                else -> GlasmioNavigationOperation.Tab
+            }
+            headerMotion.begin(from, activeHeaderKey, operation, GlasmioNavigationPhase.Settling)
+            delay(460)
+            headerMotion.finish(activeHeaderKey)
+        }
     }
 
     GlasmioFloatingSearch(
@@ -260,7 +277,17 @@ private fun MainShell(
             modifier = Modifier.fillMaxSize(),
             motion = headerMotion,
             contentBackdrop = navigationBackdrop,
-            header = {
+            header = { entryKey ->
+                val route = entryKey.toString()
+                val isDetail = route == "$EDITOR:detail"
+                val routeTitle = when (route) {
+                    "$EDITOR:detail" -> "Demo Ranch · Slot 1"
+                    EDITOR -> copy.editor
+                    BACKUPS -> copy.backups
+                    SETTINGS -> copy.settings
+                    SEARCH -> copy.search
+                    else -> "SRML Game Tools"
+                }
                 val appearanceAction = GlasmioHeaderAction(
                     key = "appearance.toggle",
                     visualKey = if (dark) "sun.max" else "moon",
@@ -269,7 +296,7 @@ private fun MainShell(
                 ) {
                     SfIcon(if (dark) "sun.max" else "moon", null)
                 }
-                val leading = if (openedSave) {
+                val leading = if (isDetail) {
                     listOf(
                         GlasmioHeaderGroup(
                             key = "navigation",
@@ -285,7 +312,7 @@ private fun MainShell(
                     )
                 } else emptyList()
                 GlasmioHeaderSpec(
-                    title = title,
+                    title = routeTitle,
                     leading = leading,
                     trailing = listOf(GlasmioHeaderGroup("primary", listOf(appearanceAction))),
                     scrollState = headerScrollState,
@@ -355,9 +382,13 @@ private fun MainShell(
                     .nestedScroll(navigationScrollState.nestedScrollConnection),
             ) {
                 val padding = pagePadding(scaffoldPadding, bottomContentPadding)
-                when (selectedTab) {
-                    EDITOR -> if (openedSave) {
-                        SaveDetailPage(
+                AnimatedContent(
+                    targetState = activeHeaderKey,
+                    transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(420)) },
+                    label = "Glasmio page transition",
+                ) { route ->
+                    when (route) {
+                        "$EDITOR:detail" -> SaveDetailPage(
                             padding = padding, copy = copy,
                             newbucks = newbucks, onNewbucks = { newbucks = it },
                             health = health, onHealth = { health = it },
@@ -377,20 +408,21 @@ private fun MainShell(
                             state = pageListState,
                             modifier = Modifier.fillMaxSize(),
                         )
-                    } else SavesPage(
-                        padding, copy, pageListState, Modifier.fillMaxSize(),
-                    ) { openedSave = true }
-                    BACKUPS -> BackupsPage(padding, copy, pageListState, Modifier.fillMaxSize())
-                    SETTINGS -> SettingsPage(
-                        padding, dark, copy, selectedLanguage, onDarkChange, onLanguageChange,
-                        pageListState, Modifier.fillMaxSize(),
-                    )
-                    SEARCH -> SearchLandingPage(padding, copy, pageListState, Modifier.fillMaxSize()) { destination ->
-                        selectedTab = destination
+                        EDITOR -> SavesPage(
+                            padding, copy, pageListState, Modifier.fillMaxSize(),
+                        ) { openedSave = true }
+                        BACKUPS -> BackupsPage(padding, copy, pageListState, Modifier.fillMaxSize())
+                        SETTINGS -> SettingsPage(
+                            padding, dark, copy, selectedLanguage, onDarkChange, onLanguageChange,
+                            pageListState, Modifier.fillMaxSize(),
+                        )
+                        SEARCH -> SearchLandingPage(padding, copy, pageListState, Modifier.fillMaxSize()) { destination ->
+                            selectedTab = destination
+                        }
+                        else -> HomePage(padding, copy, pageListState, Modifier.fillMaxSize())
                     }
-                    else -> HomePage(padding, copy, pageListState, Modifier.fillMaxSize())
+                    GlasmioPageTitle(route)
                 }
-                GlasmioPageTitle("root")
             }
         }
     }
