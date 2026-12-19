@@ -103,6 +103,7 @@ private const val HOME = "home"
 private const val EDITOR = "editor"
 private const val BACKUPS = "backups"
 private const val SETTINGS = "settings"
+private const val CATALOG = "catalog"
 private const val SEARCH = "search"
 private const val SEARCH_KEY = SEARCH
 private const val SHIZUKU_PERMISSION_REQUEST = 7301
@@ -231,6 +232,12 @@ private fun MainShell(
     var backupsLoading by remember { mutableStateOf(false) }
     var backupError by remember { mutableStateOf<String?>(null) }
     var backupBusy by remember { mutableStateOf(false) }
+    var catalogEntries by remember { mutableStateOf<List<CatalogEntry>>(emptyList()) }
+    var catalogLoading by remember { mutableStateOf(false) }
+    var catalogPublishing by remember { mutableStateOf(false) }
+    var catalogError by remember { mutableStateOf<String?>(null) }
+    var catalogStatus by remember { mutableStateOf<String?>(null) }
+    var catalogRefresh by remember { mutableStateOf(0) }
     val saveScope = rememberCoroutineScope()
 
     val permissionListener = remember(activity) {
@@ -290,6 +297,51 @@ private fun MainShell(
             backupsLoading = false
         } else {
             backups = emptyList()
+        }
+    }
+
+    LaunchedEffect(selectedTab, catalogRefresh, shizukuConnected) {
+        if (selectedTab == CATALOG && shizukuConnected && SaveCatalogApi.isConfigured()) {
+            catalogLoading = true
+            catalogError = null
+            val result = withContext(Dispatchers.IO) { runCatching { SaveCatalogApi.list() } }
+            catalogEntries = result.getOrElse {
+                catalogError = it.message ?: "Не удалось загрузить каталог"
+                emptyList()
+            }
+            catalogLoading = false
+        }
+    }
+
+    fun publishSaveToCatalog(
+        save: SaveSlot, title: String, description: String, tags: List<String>,
+        photoBytes: ByteArray?, photoMime: String?,
+    ) {
+        if (!requireShizuku()) return
+        if (!SaveCatalogApi.isConfigured()) {
+            catalogError = "Сервер каталога ещё не настроен."
+            return
+        }
+        if (catalogPublishing) return
+        catalogPublishing = true
+        catalogError = null
+        catalogStatus = null
+        saveScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = ShizukuFileAccess.read(save.path)
+                    SaveCatalogApi.publish(save.fileName, bytes, title, description, tags, photoBytes, photoMime)
+                }
+            }
+            catalogPublishing = false
+            result.onSuccess { publication ->
+                context.getSharedPreferences("srml_catalog", android.content.Context.MODE_PRIVATE)
+                    .edit().putString("delete_token_${publication.id}", publication.deleteToken).apply()
+                catalogStatus = "Опубликовано · версия ${publication.version} · ${publication.tags.joinToString(" · ")}"
+                catalogRefresh++
+            }.onFailure { error ->
+                catalogError = error.message ?: "Не удалось опубликовать сохранение"
+            }
         }
     }
 
@@ -421,6 +473,7 @@ private fun MainShell(
             GlasmioTabItem(HOME, copy.home, if (selectedTab == HOME) SfSymbol.HouseFilled else SfSymbol.House),
             GlasmioTabItem(EDITOR, copy.editor, SfSymbol.SquareStack),
             GlasmioTabItem(BACKUPS, copy.backups, SfSymbol.Download),
+            GlasmioTabItem(CATALOG, if (copy === russian) "Каталог" else "Catalog", SfSymbol.SquareStack),
             GlasmioTabItem(SETTINGS, copy.settings, SfSymbol.Gearshape),
         )
     }
@@ -481,6 +534,7 @@ private fun MainShell(
                     "$EDITOR:detail" -> selectedSave?.displayName ?: copy.editor
                     EDITOR -> copy.editor
                     BACKUPS -> copy.backups
+                    CATALOG -> if (copy === russian) "Каталог сохранений" else "Save catalog"
                     SETTINGS -> copy.settings
                     SEARCH -> copy.search
                     else -> "SRML Game Tools"
@@ -650,6 +704,15 @@ private fun MainShell(
                             busy = backupBusy,
                             onRefresh = { if (requireShizuku()) saveRefresh++ },
                             onClear = ::clearBackupHistory,
+                        )
+                        CATALOG -> SaveCatalogPage(
+                            padding = padding, state = pageListState, modifier = Modifier.fillMaxSize(),
+                            isRussian = selectedLanguage == "Russian",
+                            configured = SaveCatalogApi.isConfigured(),
+                            saves = saves, entries = catalogEntries, loading = catalogLoading,
+                            publishing = catalogPublishing, status = catalogStatus, error = catalogError,
+                            onRefresh = { if (requireShizuku()) catalogRefresh++ },
+                            onPublish = ::publishSaveToCatalog,
                         )
                         SETTINGS -> SettingsPage(
                             padding, dark, copy, selectedLanguage, onDarkChange, onLanguageChange,
