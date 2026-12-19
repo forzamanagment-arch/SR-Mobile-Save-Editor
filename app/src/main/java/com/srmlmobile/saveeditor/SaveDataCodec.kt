@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.security.MessageDigest
 
 internal data class SaveArchiveEntry(
     val name: String,
@@ -13,6 +14,7 @@ internal data class SaveArchiveEntry(
 )
 
 internal data class SaveDocument(
+    val originalSha256: String,
     val entries: List<SaveArchiveEntry>,
     val gameEntryIndex: Int,
     val payload: ByteArray,
@@ -137,6 +139,7 @@ internal object SaveDataCodec {
         }
 
         return SaveDocument(
+            originalSha256 = sha256(raw),
             entries = entries,
             gameEntryIndex = gameIndex,
             payload = gamePayload,
@@ -248,6 +251,11 @@ internal object SaveDataCodec {
         }
         return found
     }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
+            "%02x".format(it.toInt() and 0xff)
+        }
 
     private fun startsWith(bytes: ByteArray, prefix: ByteArray): Boolean =
         bytes.size >= prefix.size && prefix.indices.all { bytes[it] == prefix[it] }
