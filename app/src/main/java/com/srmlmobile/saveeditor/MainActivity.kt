@@ -902,19 +902,26 @@ private fun StatDraftCard(
     placeholder: String,
 ) {
     GlasmioGroupedList(modifier = modifier) {
-        GlasmioListRow(
-            title = label,
-            showTopSeparator = false,
-            systemName = icon,
-            adjustment = {
-                GlasmioTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    placeholder = placeholder,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-        )
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SfIcon(icon, null, size = 22.dp, tint = GlasmioTheme.colors.accent)
+                Spacer(Modifier.width(9.dp))
+                Text(label, color = GlasmioTheme.colors.content, fontWeight = FontWeight.Medium)
+            }
+            Box(
+                Modifier.fillMaxWidth().padding(start = 31.dp).height(1.dp)
+                    .background(GlasmioTheme.colors.separator),
+            )
+            GlasmioTextField(
+                value = value,
+                onValueChange = onValueChange,
+                placeholder = placeholder,
+                modifier = Modifier.fillMaxWidth().padding(start = 31.dp),
+            )
+        }
     }
 }
 
