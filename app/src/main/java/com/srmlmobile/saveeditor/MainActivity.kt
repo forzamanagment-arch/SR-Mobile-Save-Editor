@@ -286,6 +286,7 @@ private fun MainShell(
                 backupError = it.message ?: "Не удалось загрузить резервные копии"
                 emptyList()
             }
+            if (result.isSuccess) backupError = null
             backupsLoading = false
         } else {
             backups = emptyList()
