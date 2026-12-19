@@ -21,6 +21,18 @@ An independent Android toolkit for managing supported Slime Rancher Mobile save 
 
 The current save access implementation targets Slime Rancher Mobile 1.1.1103. Other game versions may use different save formats and are not guaranteed to work.
 
+## Community save catalog
+
+The app includes a catalog and publication screen backed by the Cloudflare Worker in `cloudflare/worker`. The server derives the immutable `Save` and game-version tags from the uploaded save; users can add up to two custom tags and one JPEG/PNG/WebP cover image up to 1 MiB. Save files are limited to 10 MiB and `.sav` filenames are rejected. The Worker validates the archive and save structure again on the server.
+
+After deploying the Worker, pass its HTTPS base URL when building the app:
+
+```bash
+gradle assembleDebug -PcatalogApiBaseUrl=https://YOUR-WORKER.workers.dev
+```
+
+Without this property the catalog remains visible but publishing and listing are disabled.
+
 ## Build from source
 
 1. Install JDK 17 and Android SDK (platform 35).
