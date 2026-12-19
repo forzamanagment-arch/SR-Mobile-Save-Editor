@@ -1,0 +1,273 @@
+package com.srmlmobile.saveeditor
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.ui.GlasmioButton
+import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
+import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
+import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import io.github.neoruaa.glasmio.ui.GlasmioTextField
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun SaveCatalogPage(
+    padding: PaddingValues,
+    state: LazyListState,
+    modifier: Modifier,
+    isRussian: Boolean,
+    configured: Boolean,
+    saves: List<SaveSlot>,
+    entries: List<CatalogEntry>,
+    loading: Boolean,
+    publishing: Boolean,
+    status: String?,
+    error: String?,
+    onRefresh: () -> Unit,
+    onPublish: (SaveSlot, String, String, List<String>, ByteArray?, String?) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selectedSave by remember { mutableStateOf<SaveSlot?>(null) }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var firstTag by remember { mutableStateOf("") }
+    var secondTag by remember { mutableStateOf("") }
+    var photoBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var photoMime by remember { mutableStateOf<String?>(null) }
+    var photoLabel by remember { mutableStateOf<String?>(null) }
+    var photoError by remember { mutableStateOf<String?>(null) }
+    var downloadMessage by remember { mutableStateOf<String?>(null) }
+    var pendingDownload by remember { mutableStateOf<ByteArray?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: error("Не удалось прочитать фотографию")
+                    }
+                }
+                result.onSuccess { bytes ->
+                    if (bytes.size > 1024 * 1024) {
+                        photoBytes = null
+                        photoMime = null
+                        photoLabel = null
+                        photoError = "Фотография превышает 1 МБ"
+                    } else {
+                        photoBytes = bytes
+                        photoMime = context.contentResolver.getType(uri)
+                        photoLabel = uri.lastPathSegment ?: "Обложка выбрана"
+                        photoError = null
+                    }
+                }.onFailure { photoError = it.message ?: "Ошибка чтения фотографии" }
+            }
+        }
+    }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val bytes = pendingDownload
+        if (uri != null && bytes != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                            ?: error("Не удалось сохранить файл")
+                    }
+                }
+                downloadMessage = result.fold(
+                    { if (isRussian) "Сохранение загружено" else "Save downloaded" },
+                    { it.message ?: "Download failed" },
+                )
+                pendingDownload = null
+            }
+        } else {
+            pendingDownload = null
+        }
+    }
+
+    GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
+        item { Spacer(Modifier.height(8.dp)) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(if (isRussian) "Каталог сохранений" else "Save catalog", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (isRussian) "Публикуй миры и скачивай сохранения других игроков."
+                    else "Publish your worlds and download saves from other players.",
+                    fontSize = 15.sp, color = Color(0xFF8E8E93),
+                )
+            }
+        }
+        item { Spacer(Modifier.height(14.dp)) }
+        if (!configured) {
+            item {
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = if (isRussian) "Сервер не настроен" else "Server not configured",
+                        subtitle = if (isRussian) "Сначала нужно развернуть Cloudflare Worker и указать его HTTPS-адрес в настройках сборки."
+                            else "Deploy the Cloudflare Worker and set its HTTPS URL in the build configuration first.",
+                        showTopSeparator = false,
+                        leading = { SfIcon("exclamationmark.triangle", null) },
+                    )
+                }
+            }
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+        item {
+            Text(if (isRussian) "Опубликовать сохранение" else "Publish a save", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        }
+        item { Spacer(Modifier.height(8.dp)) }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow(
+                    title = selectedSave?.displayName ?: if (isRussian) "Выбрать сохранение" else "Choose a save",
+                    subtitle = selectedSave?.fileName ?: if (isRussian) "Выбери один из файлов, найденных через Shizuku" else "Choose one of the saves discovered through Shizuku",
+                    onClick = {
+                        if (saves.isNotEmpty()) {
+                            selectedSave = if (selectedSave == null) saves.first() else {
+                                val index = saves.indexOf(selectedSave)
+                                saves[(index + 1) % saves.size]
+                            }
+                            title = selectedSave?.displayName.orEmpty()
+                        }
+                    },
+                    showTopSeparator = false,
+                    leading = { SfIcon("folder", null) },
+                    trailing = { SfIcon("chevron.right", null) },
+                )
+            }
+        }
+        if (saves.size > 1) {
+            item {
+                Text(
+                    if (isRussian) "Нажми на строку выбора ещё раз, чтобы переключить файл (\${saves.size} доступно)."
+                    else "Tap the save selector again to cycle through \${saves.size} available files.",
+                    fontSize = 12.sp, color = Color(0xFF8E8E93), modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+        }
+        item { Spacer(Modifier.height(10.dp)) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlasmioTextField(value = title, onValueChange = { title = it.take(80) }, placeholder = if (isRussian) "Название публикации" else "Publication title", modifier = Modifier.fillMaxWidth())
+                GlasmioTextField(value = description, onValueChange = { description = it.take(1000) }, placeholder = if (isRussian) "Описание (необязательно)" else "Description (optional)", modifier = Modifier.fillMaxWidth())
+            }
+        }
+        item { Spacer(Modifier.height(10.dp)) }
+        item {
+            Text(if (isRussian) "Пользовательские теги · максимум 2" else "Custom tags · maximum 2", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlasmioTextField(value = firstTag, onValueChange = { firstTag = it.take(24) }, placeholder = if (isRussian) "Первый тег" else "First tag", modifier = Modifier.fillMaxWidth())
+                GlasmioTextField(value = secondTag, onValueChange = { secondTag = it.take(24) }, placeholder = if (isRussian) "Второй тег" else "Second tag", modifier = Modifier.fillMaxWidth())
+            }
+        }
+        item { Spacer(Modifier.height(8.dp)) }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow(
+                    title = if (isRussian) "Обложка" else "Cover image",
+                    subtitle = photoLabel ?: if (isRussian) "JPEG, PNG или WebP · до 1 МБ" else "JPEG, PNG or WebP · up to 1 MB",
+                    onClick = { photoPicker.launch("image/*") },
+                    showTopSeparator = false,
+                    leading = { SfIcon("photo", null) },
+                    trailing = { SfIcon("plus", null) },
+                )
+            }
+        }
+        if (photoError != null) item { Text(photoError!!, color = Color(0xFFFF453A), fontSize = 13.sp) }
+        item { Spacer(Modifier.height(12.dp)) }
+        item {
+            GlasmioGroupedList {
+                GlasmioListRow(
+                    title = if (isRussian) "Системные теги" else "System tags",
+                    subtitle = "Save · " + if (isRussian) "версия определяется из SRGSUMM" else "version read from SRGSUMM",
+                    showTopSeparator = false,
+                    leading = { SfIcon("tag", null) },
+                    trailing = { SfIcon("lock.fill", null) },
+                )
+            }
+        }
+        item {
+            GlasmioButton(
+                onClick = {
+                    val save = selectedSave ?: return@GlasmioButton
+                    val tags = listOf(firstTag.trim(), secondTag.trim()).filter { it.isNotBlank() }.distinct().take(2)
+                    onPublish(save, title.trim(), description.trim(), tags, photoBytes, photoMime)
+                },
+                enabled = configured && !publishing && selectedSave != null && title.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+                size = GlasmioButtonSize.Large,
+            ) {
+                SfIcon("arrow.up.circle", null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (publishing) (if (isRussian) "Публикация…" else "Publishing…") else (if (isRussian) "Опубликовать" else "Publish"))
+            }
+        }
+        if (status != null) item { Text(status, color = GlasmioTheme.colors.secondaryContent, fontSize = 13.sp) }
+        if (error != null) item { Text(error, color = Color(0xFFFF453A), fontSize = 13.sp) }
+        item { Spacer(Modifier.height(20.dp)) }
+        item {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(if (isRussian) "Публичный каталог" else "Public catalog", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                GlasmioButton(onClick = onRefresh, size = GlasmioButtonSize.Small) {
+                    SfIcon("arrow.clockwise", null)
+                }
+            }
+        }
+        if (loading) {
+            item { Text(if (isRussian) "Загрузка…" else "Loading…", color = Color(0xFF8E8E93)) }
+        } else if (entries.isEmpty()) {
+            item { Text(if (isRussian) "Пока нет опубликованных сохранений." else "No published saves yet.", color = Color(0xFF8E8E93)) }
+        } else {
+            items(entries, key = { it.id }) { entry ->
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = entry.title,
+                        subtitle = entry.description.ifBlank { "Slime Rancher Mobile" },
+                        detail = "v" + entry.version,
+                        showTopSeparator = false,
+                        leading = { SfIcon("gamecontroller", null) },
+                    )
+                    GlasmioListRow(
+                        title = entry.tags.joinToString(" · "),
+                        subtitle = if (isRussian) "Теги публикации" else "Publication tags",
+                        leading = { SfIcon("tag", null) },
+                    )
+                    GlasmioListRow(
+                        title = if (isRussian) "Скачать сохранение" else "Download save",
+                        onClick = {
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { runCatching { SaveCatalogApi.download(entry.id) } }
+                                result.onSuccess { bytes ->
+                                    pendingDownload = bytes
+                                    documentPicker.launch("SRML_" + entry.version + "_" + entry.id.take(8) + ".zip")
+                                }.onFailure { downloadMessage = it.message ?: "Download failed" }
+                            }
+                        },
+                        leading = { SfIcon("arrow.down.circle", null) },
+                        trailing = { SfIcon("chevron.right", null) },
+                    )
+                }
+                Spacer(Modifier.height(9.dp))
+            }
+        }
+        if (downloadMessage != null) item { Text(downloadMessage!!, fontSize = 13.sp, color = Color(0xFF8E8E93)) }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
