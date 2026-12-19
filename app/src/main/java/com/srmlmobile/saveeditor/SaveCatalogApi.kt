@@ -109,6 +109,29 @@ internal object SaveCatalogApi {
         }
     }
 
+    fun download(id: String): ByteArray {
+        require(isConfigured()) { "Каталог ещё не подключён к серверу" }
+        val connection = (URL(BuildConfig.CATALOG_API_BASE_URL.trimEnd('/') + "/api/saves/$id/download")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+        }
+        try {
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val message = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                error(runCatching { JSONObject(message).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() }
+                    ?: "Ошибка скачивания ($status)")
+            }
+            val bytes = connection.inputStream.use { it.readBytes() }
+            require(bytes.size <= 10 * 1024 * 1024) { "Скачанный файл превышает 10 МБ" }
+            return bytes
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun delete(id: String, deleteToken: String) {
         val payload = JSONObject().put("deleteToken", deleteToken).toString().toByteArray()
         request("/api/saves/$id", "DELETE", "application/json", payload)
