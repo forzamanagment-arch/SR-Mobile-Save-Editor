@@ -692,24 +692,25 @@ private fun SearchResultsPage(
             Triple(copy.settings, copy.language, SETTINGS),
         ).filter { query.isBlank() || (it.first + it.second).contains(query, ignoreCase = true) }
     }
+    val basePadding = glasmioHorizontalContentPadding(padding)
     LazyColumn(
+        flingBehavior = rememberGlasmioFlingBehavior(),
         modifier = Modifier.fillMaxSize()
             .glasmioHorizontalEdgeToEdge()
             .consumeWindowInsets(padding),
         contentPadding = PaddingValues(
-            start = 22.dp,
-            top = padding.calculateTopPadding() + 72.dp,
-            end = 22.dp,
-            bottom = padding.calculateBottomPadding(),
+            start = basePadding.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+            top = basePadding.calculateTopPadding() + 72.dp,
+            end = basePadding.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+            bottom = basePadding.calculateBottomPadding(),
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         if (entries.isEmpty()) {
             item {
-                Text(
-                    copy.searchEmpty,
-                    color = Color(0xFF8E8E93),
-                    modifier = Modifier.padding(12.dp),
+                GlasmioContentUnavailableView(
+                    GlasmioContentUnavailableConfiguration.search(copy.searchEmpty, copy.searchHint),
+                    Modifier.padding(vertical = 32.dp),
                 )
             }
         } else {
