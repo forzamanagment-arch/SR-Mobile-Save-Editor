@@ -162,10 +162,18 @@ class MainActivity : ComponentActivity() {
                 separator = if (dark) Color(0xFF38383A) else Color(0xFFE5E5EA),
             )
             GlasmioTheme(isDark = dark, colors = colors, typography = glasmioTypography(SfProDisplay)) {
-                MainShell(
-                    dark = dark, copy = copy, selectedLanguage = selectedLanguage,
-                    onDarkChange = { dark = it; prefs.edit().putBoolean("dark_appearance", it).apply() },
-                    onLanguageChange = { selectedLanguage = it; prefs.edit().putString("language", it).apply() },
+                // Page-level glass controls need a backdrop provider. Keep the scaffold and
+                // its controls in the host overlay so they never sample themselves.
+                GlasmioBackdropHost(
+                    sampledColor = background,
+                    modifier = Modifier.fillMaxSize(),
+                    overlayContent = {
+                        MainShell(
+                            dark = dark, copy = copy, selectedLanguage = selectedLanguage,
+                            onDarkChange = { dark = it; prefs.edit().putBoolean("dark_appearance", it).apply() },
+                            onLanguageChange = { selectedLanguage = it; prefs.edit().putString("language", it).apply() },
+                        )
+                    },
                 )
             }
             }
