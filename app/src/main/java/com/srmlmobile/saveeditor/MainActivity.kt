@@ -294,7 +294,11 @@ private fun MainShell(
     }
 
     fun clearBackupHistory() {
-        if (!requireShizuku() || backupBusy) return
+        if (!shizukuConnected) {
+            Toast.makeText(context, "Connect Shizuku on the Home tab first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (backupBusy) return
         backupBusy = true
         saveScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { ShizukuFileAccess.clearBackups() } }
@@ -337,7 +341,11 @@ private fun MainShell(
             saveMessage = "Сохранение ещё не загружено или не распознано."
             return
         }
-        if (!requireShizuku() || saveBusy) return
+        if (!shizukuConnected) {
+            Toast.makeText(context, "Connect Shizuku on the Home tab first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (saveBusy) return
         val draft = SaveDraft(newbucks, health, energy, keys, clubLevel, slotDrafts)
         saveBusy = true
         saveMessage = "Создаю резервную копию и записываю изменения…"
