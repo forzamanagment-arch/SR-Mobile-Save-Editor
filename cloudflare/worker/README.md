@@ -16,7 +16,7 @@ The non-secret bucket setting is in `wrangler.toml`:
 
 - `DBBYTE_BUCKET = "srml-saves"`
 
-The Worker uploads multipart files to `POST /storage/{bucket}/upload`, downloads through `GET /storage/{bucket}/download/{key}`, and deletes through `DELETE /storage/{bucket}/delete/{key}`. It stores the returned DBByte object key in D1. The token stays on the server and is never included in the Android app. Credentials remain on the server and are never included in the Android app.
+The Worker uploads multipart files to `POST /storage/{bucket}/upload`, downloads through `GET /storage/{bucket}/download/{key}`, and deletes through `DELETE /storage/{bucket}/delete/{key}`. It stores the returned DBByte object name in D1 (the download/delete endpoints address objects by name). The token stays on the server and is never included in the Android app.
 
 ## Limits and validation
 
