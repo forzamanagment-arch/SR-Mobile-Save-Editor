@@ -43,7 +43,7 @@ internal object SaveCatalogApi {
         require(!fileName.lowercase().endsWith(".sav")) { "Файлы .sav не принимаются" }
         require(customTags.size <= 2) { "Можно добавить не более двух тегов" }
 
-        val boundary = "SRML-\${UUID.randomUUID()}"
+        val boundary = "SRML-${UUID.randomUUID()}"
         val body = ByteArrayOutputStream()
         fun field(name: String, value: String) {
             body.write("--$boundary\r\n".toByteArray())
@@ -55,7 +55,7 @@ internal object SaveCatalogApi {
         field("description", description)
         customTags.take(2).forEach { field("tag", it) }
         body.write("--$boundary\r\n".toByteArray())
-        body.write("Content-Disposition: form-data; name=\"file\"; filename=\"\${
+        body.write("Content-Disposition: form-data; name=\"file\"; filename=\"${
             fileName.replace("\"", "").replace("\r", "").replace("\n", "")
         }\"\r\n".toByteArray())
         body.write("Content-Type: application/octet-stream\r\n\r\n".toByteArray())
@@ -91,7 +91,7 @@ internal object SaveCatalogApi {
         require(isConfigured()) { "Каталог ещё не подключён к серверу" }
         val params = listOf(
             "q" to query, "version" to version, "tag" to tag, "page" to page.toString(),
-        ).joinToString("&") { "\${it.first}=\${java.net.URLEncoder.encode(it.second, "UTF-8")}" }
+        ).joinToString("&") { "${it.first}=${java.net.URLEncoder.encode(it.second, "UTF-8")}" }
         val root = JSONObject(request("/api/saves?$params", "GET"))
         val array = root.getJSONArray("items")
         return (0 until array.length()).map { index ->
