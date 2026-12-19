@@ -140,11 +140,15 @@ public final class ShizukuFileAccess {
   writeAtomic(target,data);
   return target;
  }
- public static String writeWithBackup(String path,byte[]data)throws Exception{
+ public static String writeWithBackup(String path,byte[]data,String expectedSha256)throws Exception{
   if(path==null||!path.startsWith(SAVE_DIR+"/")||path.substring(SAVE_DIR.length()+1).contains("/"))
    throw new IOException("Недопустимый путь сохранения");
   if(!exists(path))throw new IOException("Исходное сохранение больше не существует");
+  if(!sha256(read(path)).equals(expectedSha256))
+   throw new IOException("Файл сохранения изменился после открытия. Обнови список и открой его заново; текущая версия не перезаписана.");
   String backup=backupVerified(path,path.substring(path.lastIndexOf('/')+1));
+  if(!sha256(read(path)).equals(expectedSha256))
+   throw new IOException("Файл изменился во время создания резервной копии. Запись отменена; резервная копия сохранена: "+backup);
   // Do not touch the live save unless its byte-for-byte backup has been verified.
   try{
    writeAtomic(path,data);
@@ -161,6 +165,12 @@ public final class ShizukuFileAccess {
    }
    throw new IOException("Запись не прошла проверку. Исходное сохранение восстановлено из резервной копии: "+backup,failure);
   }
+ }
+ private static String sha256(byte[]data)throws Exception{
+  byte[]digest=java.security.MessageDigest.getInstance("SHA-256").digest(data);
+  StringBuilder out=new StringBuilder(digest.length*2);
+  for(byte value:digest)out.append(String.format(Locale.ROOT,"%02x",value&0xff));
+  return out.toString();
  }
  public static void writeAtomic(String path,byte[]data)throws Exception{
   String tmp=path+".srml_editor_tmp";Process p=sh("umask 077; cat > "+q(tmp));
