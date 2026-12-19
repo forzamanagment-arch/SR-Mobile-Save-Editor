@@ -225,6 +225,10 @@ private fun MainShell(
     var saveLoading by remember { mutableStateOf(false) }
     var saveBusy by remember { mutableStateOf(false) }
     var saveMessage by remember { mutableStateOf<String?>(null) }
+    var backups by remember { mutableStateOf<List<ShizukuFileAccess.BackupItem>>(emptyList()) }
+    var backupsLoading by remember { mutableStateOf(false) }
+    var backupError by remember { mutableStateOf<String?>(null) }
+    var backupBusy by remember { mutableStateOf(false) }
     val saveScope = rememberCoroutineScope()
 
     val permissionListener = remember(activity) {
@@ -270,6 +274,35 @@ private fun MainShell(
             if (selectedTab != HOME) selectedTab = HOME
         }
     }
+    LaunchedEffect(shizukuConnected, saveRefresh) {
+        if (shizukuConnected) {
+            backupsLoading = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching { ShizukuFileAccess.listBackups() }
+            }
+            backups = result.getOrElse {
+                backupError = it.message ?: "Не удалось загрузить резервные копии"
+                emptyList()
+            }
+            backupsLoading = false
+        } else {
+            backups = emptyList()
+        }
+    }
+
+    fun clearBackupHistory() {
+        if (!requireShizuku() || backupBusy) return
+        backupBusy = true
+        saveScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { ShizukuFileAccess.clearBackups() } }
+            backupBusy = false
+            result.onSuccess {
+                backups = emptyList()
+                backupError = null
+            }.onFailure { backupError = it.message ?: "Не удалось очистить резервные копии" }
+        }
+    }
+
     LaunchedEffect(selectedSave, openedSave, shizukuConnected) {
         val selected = selectedSave
         if (openedSave && selected != null && shizukuConnected) {
@@ -595,7 +628,13 @@ private fun MainShell(
                             saveMessage = null
                             openedSave = true
                         }
-                        BACKUPS -> BackupsPage(padding, copy, pageListState, Modifier.fillMaxSize())
+                        BACKUPS -> BackupsPage(
+                            padding, copy, pageListState, Modifier.fillMaxSize(),
+                            backups = backups, loading = backupsLoading, error = backupError,
+                            busy = backupBusy,
+                            onRefresh = { if (requireShizuku()) saveRefresh++ },
+                            onClear = ::clearBackupHistory,
+                        )
                         SETTINGS -> SettingsPage(
                             padding, dark, copy, selectedLanguage, onDarkChange, onLanguageChange,
                             pageListState, Modifier.fillMaxSize(),
@@ -879,7 +918,11 @@ private fun StatDraftCard(
 }
 
 @Composable
-private fun BackupsPage(padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier) {
+private fun BackupsPage(
+    padding: PaddingValues, copy: Copy, state: LazyListState, modifier: Modifier,
+    backups: List<ShizukuFileAccess.BackupItem>, loading: Boolean, error: String?,
+    busy: Boolean, onRefresh: () -> Unit, onClear: () -> Unit,
+) {
     GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
         item {
@@ -892,30 +935,54 @@ private fun BackupsPage(padding: PaddingValues, copy: Copy, state: LazyListState
         item {
             GlasmioGroupedList {
                 GlasmioListRow(copy.backupPath, detail = "Android/data/com.playdigious.slimerancher/files/Backup", showTopSeparator = false, leading = { SfIcon("folder", null) })
-                GlasmioListRow(copy.totalBackups, detail = "0", leading = { SfIcon("archivebox", null) })
+                GlasmioListRow(copy.totalBackups, detail = backups.size.toString(), leading = { SfIcon("archivebox", null) })
+            }
+        }
+        item { Spacer(Modifier.height(18.dp)) }
+        if (loading) {
+            item { Text("Загружаю резервные копии…", color = Color(0xFF8E8E93)) }
+        } else if (error != null) {
+            item { GlasmioGroupedList { GlasmioListRow(title = "Ошибка", subtitle = error, showTopSeparator = false, leading = { SfIcon("exclamationmark.triangle", null) }) } }
+        } else if (backups.isEmpty()) {
+            item {
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = copy.emptyBackups,
+                        subtitle = "Копии появятся здесь после сохранения изменений.",
+                        showTopSeparator = false,
+                        leading = { SfIcon("archivebox", null) },
+                    )
+                }
+            }
+        } else {
+            items(backups, key = { it.path }) { backup ->
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = backup.originalName,
+                        subtitle = backup.stamp,
+                        detail = "Backup",
+                        showTopSeparator = false,
+                        leading = { SfIcon("archivebox", null) },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
             }
         }
         item { Spacer(Modifier.height(18.dp)) }
         item {
-            GlasmioGroupedList {
-                GlasmioListRow(
-                    title = copy.emptyBackups,
-                    subtitle = "Connect Shizuku to load backup files.",
-                    showTopSeparator = false,
-                    leading = { SfIcon("archivebox", null) },
-                )
-            }
-        }
-        item { Spacer(Modifier.height(18.dp)) }
-        item {
-            GlasmioButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth(), size = GlasmioButtonSize.Large) {
+            GlasmioButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), size = GlasmioButtonSize.Large) {
                 SfIcon("arrow.clockwise", null); Spacer(Modifier.width(8.dp)); Text(copy.refresh)
             }
         }
         item { Spacer(Modifier.height(10.dp)) }
         item {
-            GlasmioButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth(), size = GlasmioButtonSize.Large) {
-                SfIcon("trash", null); Spacer(Modifier.width(8.dp)); Text(copy.clear)
+            GlasmioButton(
+                onClick = onClear, enabled = backups.isNotEmpty() && !busy,
+                modifier = Modifier.fillMaxWidth(), size = GlasmioButtonSize.Large,
+                emphasis = GlassEmphasis.Prominent, destructive = true,
+            ) {
+                SfIcon("trash", null, tint = Color.White); Spacer(Modifier.width(8.dp))
+                Text(if (busy) "Очистка…" else copy.clear, color = Color.White)
             }
         }
     }
