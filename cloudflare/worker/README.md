@@ -1,25 +1,22 @@
 # SRML Save Catalog API
 
-Cloudflare Worker + D1 + DBByte S3-compatible object storage.
+Cloudflare Worker + D1 + DBByte REST API object storage.
 
 ## DBByte configuration
 
-Create the `srml-saves` bucket in DBByte Dashboard and generate an API key pair with object read, write, and delete permissions.
+Create the `srml-saves` bucket in DBByte Dashboard and generate a REST API key with read, write, and delete permissions. The Worker uses DBByte's REST API with a Bearer token (not S3 credentials).
 
-Set these Worker secrets (never commit their values):
+Set this Worker secret (never commit its value):
 
 ```bash
-npx wrangler secret put DBBYTE_ACCESS_KEY_ID
-npx wrangler secret put DBBYTE_SECRET_ACCESS_KEY
+npx wrangler secret put DBBYTE_TOKEN
 ```
 
-The non-secret settings are in `wrangler.toml`:
+The non-secret bucket setting is in `wrangler.toml`:
 
 - `DBBYTE_BUCKET = "srml-saves"`
-- `DBBYTE_ENDPOINT = "https://s3.dbbyte.com"`
-- `DBBYTE_REGION = "auto"`
 
-DBByte requires path-style addressing; the Worker enables it. The Worker uses the S3-compatible PutObject, GetObject, and DeleteObject operations. Credentials remain on the server and are never included in the Android app.
+The Worker uploads multipart files to `POST /storage/{bucket}/upload`, downloads through `GET /storage/{bucket}/download/{key}`, and deletes through `DELETE /storage/{bucket}/delete/{key}`. It stores the returned DBByte object key in D1. The token stays on the server and is never included in the Android app. Credentials remain on the server and are never included in the Android app.
 
 ## Limits and validation
 
@@ -43,7 +40,7 @@ DBByte requires path-style addressing; the Worker enables it. The Worker uses th
 3. Create the D1 database: `npx wrangler d1 create srml-save-catalog`.
 4. Copy the D1 database ID printed by Wrangler into `wrangler.toml`, replacing `REPLACE_WITH_D1_DATABASE_ID`.
 5. Apply the schema: `npm run db:apply`.
-6. Add the two DBByte secrets above.
+6. Add the DBByte secret above.
 7. Verify the Worker types: `npm run typecheck`.
 8. Deploy: `npm run deploy`.
 
