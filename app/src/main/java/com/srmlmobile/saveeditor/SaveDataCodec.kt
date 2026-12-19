@@ -170,7 +170,7 @@ internal object SaveDataCodec {
         document.regularSlots.forEachIndexed { index, field ->
             val slot = draft.slots[index]
             val id = slot.id ?: EMPTY_ID
-            require(id == EMPTY_ID || ItemCatalog.isAllowedInRegularSlot(id)) {
+            require(id == EMPTY_ID || id == field.id || ItemCatalog.isAllowedInRegularSlot(id)) {
                 "Слот ${index + 1}: предмет ID $id запрещён или отсутствует в каталоге"
             }
             val count = parseUnsigned(slot.count, "Количество в слоте ${index + 1}")
