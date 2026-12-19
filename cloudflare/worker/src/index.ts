@@ -29,7 +29,9 @@ function dbbyteUrl(env: Env, action: string): string {
 }
 async function uploadObject(env: Env, filename: string, bytes: Uint8Array, contentType: string): Promise<string> {
   const form = new FormData();
-  form.append("file", new Blob([bytes], { type: contentType }), filename);
+  const body = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(body).set(bytes);
+  form.append("file", new Blob([body], { type: contentType }), filename);
   const response = await fetch(dbbyteUrl(env, "upload"), {
     method: "POST",
     headers: { Authorization: `Bearer ${env.DBBYTE_TOKEN}` },
