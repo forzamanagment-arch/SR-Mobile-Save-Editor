@@ -47,7 +47,7 @@ import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
 import io.github.neoruaa.glasmio.ui.GlasmioIconButton
 import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.GlasmioSearchBar
-import io.github.neoruaa.glasmio.ui.GlasmioScrollableTabRow
+import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
 import io.github.neoruaa.glasmio.ui.GlasmioTabBar
 import io.github.neoruaa.glasmio.ui.GlasmioTabItem
 import io.github.neoruaa.glasmio.ui.GlasmioTextField
@@ -464,11 +464,12 @@ private fun SettingsPage(
         item { Text(copy.language, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
         item { Spacer(Modifier.height(10.dp)) }
         item {
-            GlasmioScrollableTabRow(
+            GlasmioSegmentedControl(
                 items = listOf("English" to "English", "Spanish" to "Spanish", "Russian" to "Russian"),
                 selected = selectedLanguage,
                 onSelected = onLanguageChange,
                 modifier = Modifier.fillMaxWidth(),
+                height = 50.dp,
             )
         }
         item { Spacer(Modifier.height(22.dp)) }
