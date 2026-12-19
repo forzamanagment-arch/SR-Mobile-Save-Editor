@@ -87,7 +87,7 @@ jobs:
           gradle-version: '9.6.0'
 
       - name: Build debug APK and run unit tests
-        run: gradle assembleDebug testDebugUnitTest
+        run: gradle -Pglasmio.sfcompose.sourceRoots=app/src/main assembleDebug testDebugUnitTest
 
       - name: Verify APK package, archive and signature
         if: always()
@@ -101,7 +101,7 @@ jobs:
           sha256sum "$APK"
 
       - name: Run Android Lint
-        run: gradle lintDebug
+        run: gradle -Pglasmio.sfcompose.sourceRoots=app/src/main lintDebug
 
       - name: Print all Android Lint errors
         if: always()
