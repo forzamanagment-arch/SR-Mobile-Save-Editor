@@ -46,6 +46,8 @@ import io.github.neoruaa.glasmio.core.glasmioTypography
 import io.github.neoruaa.glasmio.glass.*
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
 import io.github.neoruaa.glasmio.icons.GlasmioIconProvider
+import io.github.neoruaa.glasmio.preference.GlasmioPreferenceGroupTitle
+import io.github.neoruaa.glasmio.preference.GlasmioSwitchPreference
 import io.github.neoruaa.glasmio.icons.SfIcon
 import io.github.neoruaa.glasmio.icons.SfSymbol
 import io.github.neoruaa.glasmio.scaffold.*
@@ -549,7 +551,7 @@ private fun SaveDetailPage(
                 slots.forEachIndexed { index, value ->
                     GlasmioListRow(
                         title = when(index) { 0 -> "Slot 1"; 1 -> "Slot 2"; 2 -> "Slot 3"; 3 -> "Slot 4"; else -> "Water (L)" },
-                        showTopSeparator = index == 0,
+                        showTopSeparator = index > 0,
                         systemName = if (index == 4) "drop" else "shippingbox",
                         adjustment = { GlasmioTextField(value = value, onValueChange = { onSlotChange(index, it) }, placeholder = if(index == 4) "0" else "Empty") },
                     )
@@ -623,31 +625,38 @@ private fun SettingsPage(
 ) {
     GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
-        item { Text(copy.appearance, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
-        item { Spacer(Modifier.height(10.dp)) }
         item {
-            GlasmioGroupedList {
-                GlasmioListRow(title = copy.dark, showTopSeparator = false, trailing = { GlasmioSwitch(dark, onDarkChange) })
-            }
-        }
-        item { Spacer(Modifier.height(22.dp)) }
-        item { Text(copy.language, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
-        item { Spacer(Modifier.height(10.dp)) }
-        item {
-            GlasmioSegmentedControl(
-                items = listOf("English" to "English", "Spanish" to "Spanish", "Russian" to "Russian"),
-                selected = selectedLanguage,
-                onSelected = onLanguageChange,
-                modifier = Modifier.fillMaxWidth(),
-                height = 50.dp,
-            )
-        }
-        item { Spacer(Modifier.height(22.dp)) }
-        item {
-            GlasmioGroupedList {
-                GlasmioListRow("Interface", detail = "Glasmio 0.1.7", showTopSeparator = false)
-                GlasmioListRow("Font", detail = "SF Pro Display")
-                GlasmioListRow("Icons", detail = "SF Symbols")
+            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlasmioPreferenceGroupTitle(copy.appearance)
+                    GlasmioGroupedList {
+                        GlasmioSwitchPreference(
+                            title = { Text(copy.dark) },
+                            switchContentDescription = copy.dark,
+                            checked = dark,
+                            onCheckedChange = onDarkChange,
+                            showTopSeparator = false,
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlasmioPreferenceGroupTitle(copy.language)
+                    GlasmioSegmentedControl(
+                        items = listOf("English" to "English", "Spanish" to "Spanish", "Russian" to "Russian"),
+                        selected = selectedLanguage,
+                        onSelected = onLanguageChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 50.dp,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlasmioPreferenceGroupTitle(copy.interfaceLabel)
+                    GlasmioGroupedList {
+                        GlasmioListRow("Glasmio", detail = "0.1.7", showTopSeparator = false)
+                        GlasmioListRow("Typography", detail = "SF Pro Display")
+                        GlasmioListRow("Symbols", detail = "SF Symbols")
+                    }
+                }
             }
         }
     }
