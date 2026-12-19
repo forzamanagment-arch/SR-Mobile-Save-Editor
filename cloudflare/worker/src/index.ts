@@ -76,7 +76,19 @@ function readVersion(payload: Uint8Array): string {
   if (!validVersion(version)) throw new Error("Не удалось распознать версию игры");
   return version;
 }
+function hasZipEndRecord(data: Uint8Array): boolean {
+  const start = Math.max(0, data.length - 65_557);
+  for (let i = data.length - 22; i >= start; i--) {
+    if (data[i] === 0x50 && data[i + 1] === 0x4b && data[i + 2] === 0x05 && data[i + 3] === 0x06) {
+      const commentLength = data[i + 20] | (data[i + 21] << 8);
+      if (i + 22 + commentLength === data.length) return true;
+    }
+  }
+  return false;
+}
 async function extractGameSave(zipBytes: Uint8Array): Promise<Uint8Array> {
+  if (!hasZipEndRecord(zipBytes)) throw new Error("ZIP-архив повреждён или обрезан");
+  let entryCount = 0;
   let game: Uint8Array | undefined;
   let gameChunks: Uint8Array[] = [];
   let gameSize = 0;
@@ -84,6 +96,7 @@ async function extractGameSave(zipBytes: Uint8Array): Promise<Uint8Array> {
   let gameCount = 0;
   let failure: Error | undefined;
   const unzip = new Unzip((file) => {
+    if (++entryCount > 128) { failure = new Error("В архиве слишком много файлов"); return; }
     const isGame = file.name === "gamesave-sav";
     if (isGame && ++gameCount > 1) failure = new Error("В архиве несколько gamesave-sav");
     file.ondata = (err, chunk, final) => {
