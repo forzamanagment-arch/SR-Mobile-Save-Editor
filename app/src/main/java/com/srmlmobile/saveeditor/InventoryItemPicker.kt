@@ -76,7 +76,7 @@ internal fun InventoryItemPickerDialog(
                 "Other" -> id !in setOf(8L, 9L, 16L, 17L, 18L, 19L, 20L, 26L, 27L, 28L, 29L, 49L, 50L, 68L, 69L, 70L, 71L, 88L, 100L, 110L, 111L, 148L, 149L, 165L, 168L) &&
                     !ItemCatalog.isSlimeCategoryItem(id) &&
                     !(nameRu.contains("плорт", true) || nameEn.contains("plort", true)) &&
-                    (id !in 11000L..11999L || id in 11012L..11015L) &&
+                    id !in 11000L..11999L && id !in 17000L..17011L &&
                     id !in 12000L..12099L && id !in 14000L..14999L
                 else -> true
             }
