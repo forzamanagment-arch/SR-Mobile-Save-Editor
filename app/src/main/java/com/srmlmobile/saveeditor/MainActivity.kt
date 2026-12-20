@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -85,7 +86,6 @@ import io.github.neoruaa.glasmio.ui.GlasmioTopBarStyle
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 import io.github.neoruaa.glasmio.ui.GlasmioColorPicker
 import io.github.neoruaa.glasmio.ui.GlasmioColorPickerLabels
-import io.github.neoruaa.glasmio.ui.GlasmioColorWell
 
 private val SfProDisplay = FontFamily(
     Font(R.font.sfpro_regular, FontWeight.Normal),
@@ -1129,7 +1129,7 @@ private fun SettingsPage(
                             title = if (selectedLanguage == "Russian") "Выбрать цвет" else if (selectedLanguage == "Spanish") "Elegir color" else "Choose color",
                             detail = "#%06X".format(accentColor.toArgb() and 0xFFFFFF),
                             showTopSeparator = false,
-                            leading = { GlasmioColorWell(accentColor, { colorPickerVisible = true }, "Accent color") },
+                            leading = { Box(Modifier.size(28.dp).clip(CircleShape).background(accentColor).border(1.dp, GlasmioTheme.colors.separator, CircleShape)) },
                             onClick = { colorPickerVisible = true },
                         )
                     }
@@ -1162,6 +1162,7 @@ private fun SettingsPage(
                 }
             }
         }
+        item {
         GlasmioColorPicker(
             visible = colorPickerVisible,
             selectedColor = accentColor,
@@ -1169,11 +1170,12 @@ private fun SettingsPage(
             onDismiss = { colorPickerVisible = false },
             title = if (selectedLanguage == "Russian") "Цвет акцента" else if (selectedLanguage == "Spanish") "Color de acento" else "Accent Color",
             labels = when (selectedLanguage) {
-                "Russian" -> GlasmioColorPickerLabels(grid = "Сетка", spectrum = "Спектр", sliders = "Ползунки", opacity = "Непрозрачность", close = "Закрыть", eyedropper = "Пипетка", saveColor = "Сохранить цвет", red = "Красный", green = "Зелёный", blue = "Синий", hex = "HEX цвет")
-                "Spanish" -> GlasmioColorPickerLabels(grid = "Cuadrícula", spectrum = "Espectro", sliders = "Controles", opacity = "Opacidad", close = "Cerrar", eyedropper = "Cuentagotas", saveColor = "Guardar color", red = "Rojo", green = "Verde", blue = "Azul", hex = "Color HEX")
+                "Russian" -> GlasmioColorPickerLabels(grid = "Сетка", spectrum = "Спектр", sliders = "Ползунки", opacity = "Непрозрачность")
+                "Spanish" -> GlasmioColorPickerLabels(grid = "Cuadrícula", spectrum = "Espectro", sliders = "Controles", opacity = "Opacidad")
                 else -> GlasmioColorPickerLabels()
             },
         )
+        }
     }
 }
 
