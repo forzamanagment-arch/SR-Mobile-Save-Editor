@@ -659,7 +659,7 @@ private fun MainShell(
                 ) { route ->
                     when (route) {
                         "$EDITOR:detail" -> selectedSave?.let { save -> SaveDetailPage(
-                            padding = padding, copy = copy, save = save,
+                            padding = padding, copy = copy, spanish = selectedLanguage == "Spanish", save = save,
                             gameVersion = saveDocument?.gameVersion,
                             newbucks = newbucks, onNewbucks = { newbucks = it },
                             health = health, onHealth = { health = it },
@@ -820,7 +820,7 @@ private fun SavesPage(
 
 @Composable
 private fun SaveDetailPage(
-    padding: PaddingValues, copy: Copy, save: SaveSlot, gameVersion: String?,
+    padding: PaddingValues, copy: Copy, spanish: Boolean, save: SaveSlot, gameVersion: String?,
     newbucks: String, onNewbucks: (String) -> Unit,
     health: String, onHealth: (String) -> Unit,
     energy: String, onEnergy: (String) -> Unit,
@@ -924,23 +924,23 @@ private fun SaveDetailPage(
                     onClick = onClearSlots,
                     modifier = Modifier.fillMaxWidth(),
                     size = GlasmioButtonSize.Large,
-                    emphasis = GlassEmphasis.Prominent,
+                    emphasis = GlassEmphasis.Regular,
                     destructive = true,
                 ) {
-                    SfIcon("trash", null, tint = Color.White)
+                    SfIcon("trash", null, tint = Color(0xFFFF453A))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (copy === russian) "Очистить все слоты" else "Clear all slots", color = Color.White)
+                    Text(if (copy === russian) "Очистить все слоты" else if (spanish) "Vaciar todos los espacios" else "Clear all slots", color = Color(0xFFFF453A))
                 }
                 GlasmioButton(
                     onClick = onClearAll,
                     modifier = Modifier.fillMaxWidth(),
                     size = GlasmioButtonSize.Large,
-                    emphasis = GlassEmphasis.Prominent,
+                    emphasis = GlassEmphasis.Regular,
                     destructive = true,
                 ) {
-                    SfIcon("trash.slash", null, tint = Color.White)
+                    SfIcon("trash.slash", null, tint = Color(0xFFFF453A))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (copy === russian) "Очистить все" else "Clear all", color = Color.White)
+                    Text(if (copy === russian) "Очистить все" else if (spanish) "Borrar todo" else "Clear all", color = Color(0xFFFF453A))
                 }
                 GlasmioButton(
                     onClick = onSave,
@@ -966,6 +966,7 @@ private fun SaveDetailPage(
             currentCount = slot.count.toLongOrNull() ?: 0L,
             waterOnly = index == 4,
             russian = copy === russian,
+            spanish = spanish,
             onDismiss = { pickerSlot = null },
             onSelect = { id, count ->
                 onSlotChange(index, InventorySlotDraft(id, count.toString()))
@@ -1003,6 +1004,10 @@ private fun StatDraftCard(
                 onValueChange = onValueChange,
                 placeholder = placeholder,
                 modifier = Modifier.fillMaxWidth(),
+            )
+            Box(
+                Modifier.fillMaxWidth().padding(start = 31.dp).height(1.dp)
+                    .background(GlasmioTheme.colors.separator),
             )
         }
     }
