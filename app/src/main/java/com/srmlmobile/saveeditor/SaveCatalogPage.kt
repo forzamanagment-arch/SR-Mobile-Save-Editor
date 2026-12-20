@@ -88,8 +88,21 @@ internal fun SaveCatalogPage(
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                            ?: error("Не удалось прочитать фотографию")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > (4 * 1024 * 1024) + (512 * 1024)) {
+                                    error("Фотография превышает общий лимит публикации 4,5 МБ")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        } ?: error("Не удалось прочитать фотографию")
                     }
                 }
                 result.onSuccess { bytes ->
