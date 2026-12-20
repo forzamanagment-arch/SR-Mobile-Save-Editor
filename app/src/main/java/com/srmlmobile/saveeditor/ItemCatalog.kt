@@ -415,6 +415,8 @@ object ItemCatalog {
 
     fun isKnown(id: Long): Boolean = names.containsKey(id)
 
+    fun isSlimeCategoryItem(id: Long): Boolean = id in carryableSlimeIds
+
     // These IDs describe world entities, not objects the player can carry in a normal inventory slot.
     private val nonInventoryEntityIds = setOf(
         1L, 2L, 3L, 10L, 11L, 15L, 21L, 31L, 37L, 51L, 59L, 72L, 77L,
@@ -432,7 +434,7 @@ object ItemCatalog {
     // Regular slimes that can be carried in the player's Vacpack.
     private val carryableSlimeIds = setOf(
         1L, 2L, 3L, 31L, 37L, 51L, 59L, 72L, 79L,
-        89L, 102L, 104L, 106L, 108L, 150L, 166L,
+        89L, 102L, 104L, 106L, 108L,
     )
 
     fun isAllowedInRegularSlot(id: Long): Boolean {
@@ -478,9 +480,11 @@ object ItemCatalog {
         69L -> listOf("Briar_hen")
         70L -> listOf("Stony_Chickadoo")
         71L -> listOf("Briar_Chickadoo")
+        72L -> listOf("PuddleSlime", "SlimePuddle")
         73L -> listOf("PlortPuddle")
         76L -> listOf("SlimeKeyTP")
         78L -> listOf("PlortCRYSTAL")
+        79L -> listOf("CrystalSlime", "SlimeCrystal")
         88L -> listOf("Odd_Onion")
         99L -> listOf("PlortQuantum")
         100L -> listOf("PhaseLemon")
