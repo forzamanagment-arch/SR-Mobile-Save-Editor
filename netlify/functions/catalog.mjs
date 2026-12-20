@@ -316,7 +316,8 @@ async function publish(request, cfg) {
     .filter((x) => x && x !== "save" && x !== parsed.version.toLowerCase())
     .filter((x) => /^[\p{L}\p{N}_-]{1,24}$/u.test(x)))].slice(0,2);
   const tags = ["Save", parsed.version, ...customTags];
-  const id = randomUUID();
+  // The Data API record key is deterministic: the same save hash cannot be created twice, even during concurrent publishes.
+  const id = parsed.hash;
   const deleteToken = randomUUID() + randomUUID();
   const deleteTokenHash = sha256(encoder.encode(deleteToken));
   let objectKey = null;
