@@ -3,6 +3,13 @@ name: Build SRML Game Tools
 on:
   push:
     branches: [ main, rebuild/glasmio ]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle"
+      - "settings.gradle"
+      - "gradle.properties"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 permissions:
