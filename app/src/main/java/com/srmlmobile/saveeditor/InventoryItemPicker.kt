@@ -45,6 +45,7 @@ internal fun InventoryItemPickerDialog(
     currentCount: Long,
     waterOnly: Boolean,
     russian: Boolean,
+    spanish: Boolean = false,
     onDismiss: () -> Unit,
     onSelect: (Long, Long) -> Unit,
 ) {
@@ -53,7 +54,7 @@ internal fun InventoryItemPickerDialog(
     var searchActive by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf("All") }
     var selectedId by remember(currentId) { mutableLongStateOf(currentId) }
-    var countValue by remember(currentCount) { mutableFloatStateOf(currentCount.coerceIn(0L, 10_000L).toFloat()) }
+    var countValue by remember(currentCount) { mutableFloatStateOf(currentCount.coerceIn(0L, 999L).toFloat()) }
     val categories = if (waterOnly) listOf("All") else
         listOf("All", "Food", "Plorts", "Resources", "Fashion", "Ornaments", "Other")
     val filteredItems = remember(query.text, category, waterOnly, russian) {
@@ -91,20 +92,19 @@ internal fun InventoryItemPickerDialog(
                 .fillMaxWidth(0.94f)
                 .heightIn(max = 720.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(GlasmioTheme.colors.elevatedBackground)
-                .border(1.dp, GlasmioTheme.colors.separator, RoundedCornerShape(28.dp))
+                .background(GlasmioTheme.colors.elevatedBackground.copy(alpha = 0.72f))
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        if (waterOnly) if (russian) "Выбор воды" else "Choose water" else if (russian) "Выбор предмета" else "Choose an item",
+                        if (waterOnly) when { russian -> "Выбор воды"; spanish -> "Elegir agua"; else -> "Choose water" } else when { russian -> "Выбор предмета"; spanish -> "Elegir un artículo"; else -> "Choose an item" },
                         fontWeight = FontWeight.SemiBold,
                         color = GlasmioTheme.colors.content,
                     )
                     Text(
-                        if (russian) "ID выбранного предмета: $selectedId" else "Selected item ID: $selectedId",
+                        when { russian -> "ID выбранного предмета: $selectedId"; spanish -> "ID del artículo seleccionado: $selectedId"; else -> "Selected item ID: $selectedId" },
                         color = GlasmioTheme.colors.secondaryContent,
                     )
                 }
@@ -127,8 +127,8 @@ internal fun InventoryItemPickerDialog(
                     query = TextFieldValue("")
                 },
                 onSearch = { searchActive = true },
-                placeholder = if (russian) "Поиск по названию или ID" else "Search by name or ID",
-                closeContentDescription = if (russian) "Закрыть поиск" else "Close search",
+                placeholder = when { russian -> "Поиск по названию или ID"; spanish -> "Buscar por nombre o ID"; else -> "Search by name or ID" },
+                closeContentDescription = when { russian -> "Закрыть поиск"; spanish -> "Cerrar búsqueda"; else -> "Close search" },
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -145,13 +145,13 @@ internal fun InventoryItemPickerDialog(
                         ) {
                             Text(
                                 when (label) {
-                                    "All" -> if (russian) "Все" else "All"
-                                    "Food" -> if (russian) "Еда" else "Food"
+                                    "All" -> when { russian -> "Все"; spanish -> "Todos"; else -> "All" }
+                                    "Food" -> when { russian -> "Еда"; spanish -> "Comida"; else -> "Food" }
                                     "Plorts" -> "Plorts"
-                                    "Resources" -> if (russian) "Ресурсы" else "Resources"
-                                    "Fashion" -> if (russian) "Мода" else "Fashion"
-                                    "Ornaments" -> if (russian) "Украшения" else "Ornaments"
-                                    else -> if (russian) "Другое" else "Other"
+                                    "Resources" -> when { russian -> "Ресурсы"; spanish -> "Recursos"; else -> "Resources" }
+                                    "Fashion" -> when { russian -> "Мода"; spanish -> "Moda"; else -> "Fashion" }
+                                    "Ornaments" -> when { russian -> "Украшения"; spanish -> "Adornos"; else -> "Ornaments" }
+                                    else -> when { russian -> "Другое"; spanish -> "Otros"; else -> "Other" }
                                 },
                             )
                         }
@@ -197,7 +197,7 @@ internal fun InventoryItemPickerDialog(
                             ) { SfIcon(if (id == 0L) "shippingbox" else "questionmark", null) }
                         }
                         Text(
-                            if (id == 0L) if (russian) "Пусто" else "Empty" else name,
+                            if (id == 0L) when { russian -> "Пусто"; spanish -> "Vacío"; else -> "Empty" } else name,
                             color = GlasmioTheme.colors.content,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             textAlign = TextAlign.Center,
@@ -211,7 +211,7 @@ internal fun InventoryItemPickerDialog(
 
             if (filteredItems.isEmpty()) {
                 Text(
-                    if (russian) "Ничего не найдено" else "No items found",
+                    when { russian -> "Ничего не найдено"; spanish -> "No se encontraron artículos"; else -> "No items found" },
                     color = GlasmioTheme.colors.secondaryContent,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
@@ -221,7 +221,7 @@ internal fun InventoryItemPickerDialog(
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (russian) "Количество" else "Quantity",
+                        when { russian -> "Количество"; spanish -> "Cantidad"; else -> "Quantity" },
                         color = GlasmioTheme.colors.secondaryContent,
                     )
                     Spacer(Modifier.weight(1f))
@@ -234,7 +234,7 @@ internal fun InventoryItemPickerDialog(
                 GlasmioSlider(
                     value = countValue,
                     onValueChange = { countValue = it.roundToInt().toFloat() },
-                    valueRange = 0f..10_000f,
+                    valueRange = 0f..999f,
                     modifier = Modifier.fillMaxWidth(),
                     isContinuous = true,
                 )
@@ -248,7 +248,7 @@ internal fun InventoryItemPickerDialog(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                     size = GlasmioButtonSize.Large,
-                ) { Text(if (russian) "Отмена" else "Cancel") }
+                ) { Text(when { russian -> "Отмена"; spanish -> "Cancelar"; else -> "Cancel" }) }
                 GlasmioButton(
                     onClick = { onSelect(selectedId, countValue.roundToInt().toLong()) },
                     modifier = Modifier.weight(1f),
@@ -256,7 +256,7 @@ internal fun InventoryItemPickerDialog(
                     emphasis = GlassEmphasis.Prominent,
                     enabled = if (waterOnly) selectedId == 0L || selectedId == 48L || selectedId == 113L
                     else selectedId == 0L || ItemCatalog.isAllowedInRegularSlot(selectedId),
-                ) { Text(if (russian) "Выбрать" else "Select") }
+                ) { Text(when { russian -> "Выбрать"; spanish -> "Seleccionar"; else -> "Select" }) }
             }
         }
     }
