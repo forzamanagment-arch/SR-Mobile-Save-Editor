@@ -1005,7 +1005,10 @@ private fun StatDraftCard(
                 Spacer(Modifier.width(9.dp))
                 Text(label, color = GlasmioTheme.colors.content, fontWeight = FontWeight.Medium)
             }
-            var fieldValue by remember(value) { mutableStateOf(TextFieldValue(value)) }
+            var fieldValue by remember { mutableStateOf(TextFieldValue(value)) }
+            LaunchedEffect(value) {
+                if (fieldValue.text != value) fieldValue = TextFieldValue(value)
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                     .background(GlasmioTheme.colors.elevatedBackground.copy(alpha = 0.72f))
