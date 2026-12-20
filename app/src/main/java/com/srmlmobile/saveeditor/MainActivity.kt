@@ -839,16 +839,16 @@ private fun SaveDetailPage(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("${save.fileName} · ${save.sizeText}", fontSize = 13.sp, color = Color(0xFF8E8E93))
-                Text(if (copy === russian) "Редактирование сохранения" else "Editing save", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (copy === russian) "Редактирование сохранения" else if (spanish) "Edición de partida" else "Editing save", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (gameVersion != null) "Версия игры: $gameVersion" else "Версия игры: не определена",
+                    if (gameVersion != null) when { copy === russian -> "Версия игры: $gameVersion"; spanish -> "Versión del juego: $gameVersion"; else -> "Game version: $gameVersion" } else when { copy === russian -> "Версия игры: не определена"; spanish -> "Versión del juego: desconocida"; else -> "Game version: unknown" },
                     fontSize = 13.sp, color = Color(0xFF8E8E93),
                 )
             }
         }
         item { Spacer(Modifier.height(14.dp)) }
         if (saveLoading) {
-            item { Text("Читаю реальные поля сохранения…", color = Color(0xFF8E8E93)) }
+            item { Text(when { copy === russian -> "Читаю реальные поля сохранения…"; spanish -> "Leyendo los campos de la partida…"; else -> "Reading save fields…" }, color = Color(0xFF8E8E93)) }
         } else {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -881,7 +881,7 @@ private fun SaveDetailPage(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Text(
-                                if (clubLevelEnabled) "0–28" else "Уровень клуба не найден в этом сохранении",
+                                if (clubLevelEnabled) "0–28" else when { copy === russian -> "Уровень клуба не найден в этом сохранении"; spanish -> "No se encontró el nivel del club en esta partida"; else -> "Club level was not found in this save" },
                                 color = GlasmioTheme.colors.secondaryContent,
                             )
                         }
@@ -897,14 +897,14 @@ private fun SaveDetailPage(
                 slots.forEachIndexed { index, slot ->
                     val itemId = slot.id
                     val itemName = if (itemId == null) {
-                        if (copy === russian) "Пусто" else "Empty"
+                        when { copy === russian -> "Пусто"; spanish -> "Vacío"; else -> "Empty" }
                     } else ItemCatalog.localizedName(itemId, copy === russian)
                     val itemBitmap = remember(itemId) {
                         if (itemId == null || itemId == 0L) null
                         else GameAssets.icon(context, *ItemCatalog.iconHints(itemId).toTypedArray())?.asImageBitmap()
                     }
                     GlasmioListRow(
-                        title = if (index == 4) "Water (L)" else "Slot " + (index + 1),
+                        title = if (index == 4) when { copy === russian -> "Вода (л)"; spanish -> "Agua (L)"; else -> "Water (L)" } else (when { copy === russian -> "Слот "; spanish -> "Espacio "; else -> "Slot " }) + (index + 1),
                         subtitle = if (itemId == null || itemId == 0L) itemName else itemName + "  ·  ID " + itemId + "  ·  " + (if (index == 4) slot.count.ifBlank { "0" } + " L" else "×" + slot.count.ifBlank { "0" }),
                         showTopSeparator = index > 0,
                         leading = {
@@ -951,7 +951,7 @@ private fun SaveDetailPage(
                 ) {
                     SfIcon(if (saveBusy) "clock" else "checkmark", null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (saveBusy) "Сохранение…" else if (copy === russian) "Сохранить все изменения" else "Save all changes")
+                    Text(if (saveBusy) when { copy === russian -> "Сохранение…"; spanish -> "Guardando…"; else -> "Saving…" } else when { copy === russian -> "Сохранить все изменения"; spanish -> "Guardar todos los cambios"; else -> "Save all changes" })
                 }
             }
         }
