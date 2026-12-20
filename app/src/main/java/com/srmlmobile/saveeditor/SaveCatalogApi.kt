@@ -44,6 +44,7 @@ internal object SaveCatalogApi {
                 .put("sessionId", sessionId)
                 .put("saveChunks", saveChunks)
                 .put("photoChunks", photoChunks)
+                .put("fileName", fileName)
                 .put("title", title.trim())
                 .put("description", description.trim())
                 .put("customTags", JSONArray(customTags.take(2)))
