@@ -22,6 +22,8 @@ jobs:
           node-version: "22"
       - name: Check Netlify function syntax
         run: node --check netlify/functions/catalog.mjs
+      - name: Smoke-test health route
+        run: node --input-type=module -e "import handler from './netlify/functions/catalog.mjs'; const r = await handler(new Request('https://local/api/health')); const b = await r.json(); if (!r.ok || b.ok !== true) process.exit(1); console.log('Health route passed.');"
       - name: Check for literal DBByte API keys
         run: |
           if grep -R -nE 'dbk_[A-Za-z0-9]{20,}' netlify; then
