@@ -1,0 +1,37 @@
+name: Check Vercel catalog API
+
+on:
+  push:
+    branches: [main, rebuild/glasmio, migration/vercel-api]
+    paths:
+      - "api/**"
+      - "netlify/functions/**"
+      - "vercel.json"
+      - ".github/workflows/vercel-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check function syntax
+        run: |
+          node --check "api/[...path].mjs"
+          node --check netlify/functions/catalog.mjs
+      - name: Smoke-test Vercel health route
+        run: |
+          node --input-type=module -e "import entry from './api/[...path].mjs'; const r = await entry.fetch(new Request('https://local/api/health')); const b = await r.json(); if (!r.ok || b.ok !== true) process.exit(1); console.log('Vercel health route passed.');"
+      - name: Check for literal DBByte API keys
+        run: |
+          if grep -R -nE 'dbk_[A-Za-z0-9]{20,}' api netlify/functions; then
+            echo "Possible API key found in source"
+            exit 1
+          fi
+          echo "No literal DBByte API keys found."
