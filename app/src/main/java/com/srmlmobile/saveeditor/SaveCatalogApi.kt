@@ -89,7 +89,7 @@ internal object SaveCatalogApi {
     fun list(query: String = "", version: String = "", tag: String = "", page: Int = 1): List<CatalogEntry> {
         require(isConfigured()) { "Каталог ещё не подключён к серверу" }
         val params = listOf("q" to query, "version" to version, "tag" to tag, "page" to page.toString())
-            .joinToString("&") { "\${it.first}=\${java.net.URLEncoder.encode(it.second, "UTF-8")}" }
+            .joinToString("&") { "${it.first}=${java.net.URLEncoder.encode(it.second, "UTF-8")}" }
         val root = JSONObject(request("/api/saves?$params", "GET"))
         val array = root.getJSONArray("items")
         return (0 until array.length()).map { index ->
