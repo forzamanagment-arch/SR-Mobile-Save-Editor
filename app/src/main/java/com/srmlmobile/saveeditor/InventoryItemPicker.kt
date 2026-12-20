@@ -22,8 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import io.github.neoruaa.glasmio.ui.GlasmioBottomSheet
+import io.github.neoruaa.glasmio.ui.GlasmioSheetTopToolbar
+import io.github.neoruaa.glasmio.ui.GlasmioSheetToolbarButton
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.glass.GlassEmphasis
 import io.github.neoruaa.glasmio.icons.SfIcon
@@ -83,16 +84,25 @@ internal fun InventoryItemPickerDialog(
         }
     }
 
-    Dialog(
+    GlasmioBottomSheet(
+        visible = true,
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        fitContent = true,
+        edgeAttachedInCompactHeight = true,
+        title = if (waterOnly) "Choose water" else if (russian) "Выбор предмета" else if (spanish) "Elegir un artículo" else "Choose an item",
+        topBar = {
+            GlasmioSheetTopToolbar(
+                title = if (waterOnly) when { russian -> "Выбор воды"; spanish -> "Elegir agua"; else -> "Choose water" } else when { russian -> "Выбор предмета"; spanish -> "Elegir un artículo"; else -> "Choose an item" },
+                navigation = {
+                    GlasmioSheetToolbarButton(onClick = onDismiss) { SfIcon("xmark", null) }
+                },
+            )
+        },
     ) {
         Column(
             Modifier
-                .fillMaxWidth(0.94f)
+                .fillMaxWidth()
                 .heightIn(max = 720.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(GlasmioTheme.colors.elevatedBackground.copy(alpha = 0.72f))
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -176,7 +186,7 @@ internal fun InventoryItemPickerDialog(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) GlasmioTheme.colors.prominentContainer.copy(alpha = 0.16f) else GlasmioTheme.colors.container)
+                            .background(if (selected) GlasmioTheme.colors.prominentContainer.copy(alpha = 0.20f) else GlasmioTheme.colors.container.copy(alpha = 0.48f))
                             .border(
                                 1.dp,
                                 if (selected) GlasmioTheme.colors.accent else GlasmioTheme.colors.separator,
