@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.view.WindowCompat
 import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.defaultGlassColors
 import io.github.neoruaa.glasmio.core.glasmioTypography
 import io.github.neoruaa.glasmio.glass.*
@@ -182,6 +183,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             GlasmioIconProvider(symbolTypeface = symbolTypeface) {
             var dark by remember { mutableStateOf(prefs.getBoolean("dark_appearance", true)) }
+            var liquidGlassEnabled by remember { mutableStateOf(prefs.getBoolean("liquid_glass_enabled", true)) }
             var accentColor by remember { mutableStateOf(Color(prefs.getInt("accent_color", 0xFF0A84FF.toInt()))) }
             val language = prefs.getString("language", "English") ?: "English"
             var selectedLanguage by remember { mutableStateOf(language) }
@@ -193,7 +195,7 @@ class MainActivity : ComponentActivity() {
                 prominentContainer = accentColor,
                 separator = if (dark) Color(0xFF38383A) else Color(0xFFE5E5EA),
             )
-            GlasmioTheme(isDark = dark, colors = colors, typography = glasmioTypography(SfProDisplay)) {
+            GlasmioTheme(isDark = dark, colors = colors, typography = glasmioTypography(SfProDisplay), appearance = GlassAppearance(liquidGlassEnabled = liquidGlassEnabled)) {
                 // Page-level glass controls need a backdrop provider. Keep the scaffold and
                 // its controls in the host overlay so they never sample themselves.
                 GlasmioBackdropHost(
@@ -203,6 +205,8 @@ class MainActivity : ComponentActivity() {
                         GlasmioTextSelectionHost(modifier = Modifier.fillMaxSize()) {
                             MainShell(
                                 dark = dark, copy = copy, selectedLanguage = selectedLanguage,
+                                liquidGlassEnabled = liquidGlassEnabled,
+                                onLiquidGlassChange = { liquidGlassEnabled = it; prefs.edit().putBoolean("liquid_glass_enabled", it).apply() },
                                 accentColor = accentColor,
                                 onAccentColorChange = { accentColor = it; prefs.edit().putInt("accent_color", it.toArgb()).apply() },
                                 onDarkChange = { dark = it; prefs.edit().putBoolean("dark_appearance", it).apply() },
@@ -220,6 +224,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MainShell(
     dark: Boolean, copy: Copy, selectedLanguage: String,
+    liquidGlassEnabled: Boolean, onLiquidGlassChange: (Boolean) -> Unit,
     accentColor: Color, onAccentColorChange: (Color) -> Unit,
     onDarkChange: (Boolean) -> Unit, onLanguageChange: (String) -> Unit,
 ) {
@@ -726,8 +731,9 @@ private fun MainShell(
                             onClear = ::clearBackupHistory,
                         )
                         SETTINGS -> SettingsPage(
-                            padding, dark, copy, selectedLanguage, accentColor, onAccentColorChange,
-                            onDarkChange, onLanguageChange, pageListState, Modifier.fillMaxSize(),
+                            padding, dark, copy, selectedLanguage, liquidGlassEnabled, onLiquidGlassChange,
+                            accentColor, onAccentColorChange, onDarkChange, onLanguageChange,
+                            pageListState, Modifier.fillMaxSize(),
                         )
                         SEARCH -> SearchLandingPage(padding, copy, pageListState, Modifier.fillMaxSize()) { destination ->
                             if (destination == HOME || requireShizuku()) selectedTab = destination
@@ -1113,6 +1119,7 @@ private fun BackupsPage(
 @Composable
 private fun SettingsPage(
     padding: PaddingValues, dark: Boolean, copy: Copy, selectedLanguage: String,
+    liquidGlassEnabled: Boolean, onLiquidGlassChange: (Boolean) -> Unit,
     accentColor: Color, onAccentColorChange: (Color) -> Unit,
     onDarkChange: (Boolean) -> Unit, onLanguageChange: (String) -> Unit,
     state: LazyListState, modifier: Modifier,
@@ -1126,6 +1133,16 @@ private fun SettingsPage(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlasmioPreferenceGroupTitle(copy.language)
+                    GlasmioSegmentedControl(
+                        items = listOf("English" to "English", "Spanish" to "Spanish", "Russian" to "Russian"),
+                        selected = selectedLanguage,
+                        onSelected = onLanguageChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 50.dp,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlasmioPreferenceGroupTitle(copy.appearance)
                     GlasmioGroupedList {
                         GlasmioSwitchPreference(
@@ -1135,17 +1152,13 @@ private fun SettingsPage(
                             onCheckedChange = onDarkChange,
                             showTopSeparator = false,
                         )
+                        GlasmioSwitchPreference(
+                            title = { Text(if (selectedLanguage == "Russian") "Liquid Glass" else if (selectedLanguage == "Spanish") "Cristal líquido" else "Liquid Glass") },
+                            switchContentDescription = if (selectedLanguage == "Russian") "Liquid Glass" else if (selectedLanguage == "Spanish") "Cristal líquido" else "Liquid Glass",
+                            checked = liquidGlassEnabled,
+                            onCheckedChange = onLiquidGlassChange,
+                        )
                     }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlasmioPreferenceGroupTitle(copy.language)
-                    GlasmioSegmentedControl(
-                        items = listOf("English" to "English", "Spanish" to "Spanish", "Russian" to "Russian"),
-                        selected = selectedLanguage,
-                        onSelected = onLanguageChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        height = 50.dp,
-                    )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlasmioPreferenceGroupTitle(if (selectedLanguage == "Russian") "Цвет акцента" else if (selectedLanguage == "Spanish") "Color de acento" else "Accent color")
