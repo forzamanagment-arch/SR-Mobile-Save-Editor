@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.view.WindowCompat
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.defaultGlassColors
@@ -81,6 +83,9 @@ import io.github.neoruaa.glasmio.ui.GlasmioSliderTrackConfiguration
 import io.github.neoruaa.glasmio.ui.GlasmioTopBar
 import io.github.neoruaa.glasmio.ui.GlasmioTopBarStyle
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
+import io.github.neoruaa.glasmio.ui.GlasmioColorPicker
+import io.github.neoruaa.glasmio.ui.GlasmioColorPickerLabels
+import io.github.neoruaa.glasmio.ui.GlasmioColorWell
 
 private val SfProDisplay = FontFamily(
     Font(R.font.sfpro_regular, FontWeight.Normal),
@@ -169,14 +174,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             GlasmioIconProvider(symbolTypeface = symbolTypeface) {
             var dark by remember { mutableStateOf(prefs.getBoolean("dark_appearance", true)) }
+            var accentColor by remember { mutableStateOf(Color(prefs.getInt("accent_color", 0xFF0A84FF.toInt()))) }
             val language = prefs.getString("language", "English") ?: "English"
             var selectedLanguage by remember { mutableStateOf(language) }
             val copy = when (selectedLanguage) { "Spanish" -> spanish; "Russian" -> russian; else -> english }
             val background = if (dark) BackgroundDark else BackgroundLight
             val surface = if (dark) SurfaceDark else SurfaceLight
-            val colors = defaultGlassColors(dark, Color(0xFF0A84FF)).copy(
+            val colors = defaultGlassColors(dark, accentColor).copy(
                 groupedBackground = background, elevatedBackground = surface, container = surface,
-                prominentContainer = Color(0xFF0A84FF),
+                prominentContainer = accentColor,
                 separator = if (dark) Color(0xFF38383A) else Color(0xFFE5E5EA),
             )
             GlasmioTheme(isDark = dark, colors = colors, typography = glasmioTypography(SfProDisplay)) {
@@ -188,6 +194,8 @@ class MainActivity : ComponentActivity() {
                     overlayContent = {
                         MainShell(
                             dark = dark, copy = copy, selectedLanguage = selectedLanguage,
+                            accentColor = accentColor,
+                            onAccentColorChange = { accentColor = it; prefs.edit().putInt("accent_color", it.toArgb()).apply() },
                             onDarkChange = { dark = it; prefs.edit().putBoolean("dark_appearance", it).apply() },
                             onLanguageChange = { selectedLanguage = it; prefs.edit().putString("language", it).apply() },
                         )
@@ -202,6 +210,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MainShell(
     dark: Boolean, copy: Copy, selectedLanguage: String,
+    accentColor: Color, onAccentColorChange: (Color) -> Unit,
     onDarkChange: (Boolean) -> Unit, onLanguageChange: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -476,7 +485,6 @@ private fun MainShell(
             GlasmioTabItem(HOME, copy.home, if (selectedTab == HOME) SfSymbol.HouseFilled else SfSymbol.House),
             GlasmioTabItem(EDITOR, copy.editor, SfSymbol.SquareStack),
             GlasmioTabItem(BACKUPS, copy.backups, SfSymbol.Download),
-            GlasmioTabItem(CATALOG, if (copy === russian) "Каталог" else "Catalog", SfSymbol.SquareStack),
             GlasmioTabItem(SETTINGS, copy.settings, SfSymbol.Gearshape),
         )
     }
@@ -537,7 +545,6 @@ private fun MainShell(
                     "$EDITOR:detail" -> selectedSave?.displayName ?: copy.editor
                     EDITOR -> copy.editor
                     BACKUPS -> copy.backups
-                    CATALOG -> if (copy === russian) "Каталог сохранений" else "Save catalog"
                     SETTINGS -> copy.settings
                     SEARCH -> copy.search
                     else -> "SRML Game Tools"
@@ -708,18 +715,9 @@ private fun MainShell(
                             onRefresh = { if (requireShizuku()) saveRefresh++ },
                             onClear = ::clearBackupHistory,
                         )
-                        CATALOG -> SaveCatalogPage(
-                            padding = padding, state = pageListState, modifier = Modifier.fillMaxSize(),
-                            isRussian = selectedLanguage == "Russian",
-                            configured = SaveCatalogApi.isConfigured(),
-                            saves = saves, entries = catalogEntries, loading = catalogLoading,
-                            publishing = catalogPublishing, status = catalogStatus, error = catalogError,
-                            onRefresh = { if (requireShizuku()) catalogRefresh++ },
-                            onPublish = ::publishSaveToCatalog,
-                        )
                         SETTINGS -> SettingsPage(
-                            padding, dark, copy, selectedLanguage, onDarkChange, onLanguageChange,
-                            pageListState, Modifier.fillMaxSize(),
+                            padding, dark, copy, selectedLanguage, accentColor, onAccentColorChange,
+                            onDarkChange, onLanguageChange, pageListState, Modifier.fillMaxSize(),
                         )
                         SEARCH -> SearchLandingPage(padding, copy, pageListState, Modifier.fillMaxSize()) { destination ->
                             if (destination == HOME || requireShizuku()) selectedTab = destination
@@ -1074,8 +1072,9 @@ private fun BackupsPage(
                 modifier = Modifier.fillMaxWidth(), size = GlasmioButtonSize.Large,
                 emphasis = GlassEmphasis.Prominent, destructive = true,
             ) {
-                SfIcon("trash", null, tint = Color.White); Spacer(Modifier.width(8.dp))
-                Text(if (busy) "Очистка…" else copy.clear, color = Color.White)
+                val clearTint = if (GlasmioTheme.colors.isDark) Color.White else Color(0xFF1C1C1E)
+                SfIcon("trash", null, tint = clearTint); Spacer(Modifier.width(8.dp))
+                Text(if (busy) "Очистка…" else copy.clear, color = clearTint)
             }
         }
     }
@@ -1084,9 +1083,12 @@ private fun BackupsPage(
 @Composable
 private fun SettingsPage(
     padding: PaddingValues, dark: Boolean, copy: Copy, selectedLanguage: String,
+    accentColor: Color, onAccentColorChange: (Color) -> Unit,
     onDarkChange: (Boolean) -> Unit, onLanguageChange: (String) -> Unit,
     state: LazyListState, modifier: Modifier,
 ) {
+    val uriHandler = LocalUriHandler.current
+    var colorPickerVisible by remember { mutableStateOf(false) }
     GlasmioListPage(contentPadding = padding, state = state, modifier = modifier) {
         item { Spacer(Modifier.height(8.dp)) }
         item { Text(copy.settings, fontSize = 34.sp, fontWeight = FontWeight.Bold) }
@@ -1116,15 +1118,57 @@ private fun SettingsPage(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlasmioPreferenceGroupTitle(if (selectedLanguage == "Russian") "Цвет акцента" else if (selectedLanguage == "Spanish") "Color de acento" else "Accent color")
+                    GlasmioGroupedList {
+                        GlasmioListRow(
+                            title = if (selectedLanguage == "Russian") "Выбрать цвет" else if (selectedLanguage == "Spanish") "Elegir color" else "Choose color",
+                            detail = "#%06X".format(accentColor.toArgb() and 0xFFFFFF),
+                            showTopSeparator = false,
+                            leading = { GlasmioColorWell(accentColor, { colorPickerVisible = true }, "Accent color") },
+                            onClick = { colorPickerVisible = true },
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlasmioPreferenceGroupTitle(if (selectedLanguage == "Russian") "Приложение" else if (selectedLanguage == "Spanish") "Aplicación" else "App")
+                    GlasmioGroupedList {
+                        GlasmioListRow(
+                            title = "Version",
+                            detail = "0.1 βeta",
+                            showTopSeparator = false,
+                            leading = { SfIcon("app", null) },
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlasmioPreferenceGroupTitle(copy.interfaceLabel)
                     GlasmioGroupedList {
-                        GlasmioListRow("Glasmio", detail = "0.1.7", showTopSeparator = false)
+                        GlasmioListRow(
+                            title = "Glasmio",
+                            subtitle = "GitHub · NEORUAA/Glasmio",
+                            detail = "0.1.7",
+                            showTopSeparator = false,
+                            leading = { SfIcon("link", null) },
+                            onClick = { uriHandler.openUri("https://github.com/NEORUAA/Glasmio") },
+                        )
                         GlasmioListRow("Typography", detail = "SF Pro Display")
                         GlasmioListRow("Symbols", detail = "SF Symbols")
                     }
                 }
             }
         }
+        GlasmioColorPicker(
+            visible = colorPickerVisible,
+            selectedColor = accentColor,
+            onColorSelected = onAccentColorChange,
+            onDismiss = { colorPickerVisible = false },
+            title = if (selectedLanguage == "Russian") "Цвет акцента" else if (selectedLanguage == "Spanish") "Color de acento" else "Accent Color",
+            labels = when (selectedLanguage) {
+                "Russian" -> GlasmioColorPickerLabels(grid = "Сетка", spectrum = "Спектр", sliders = "Ползунки", opacity = "Непрозрачность", close = "Закрыть", eyedropper = "Пипетка", saveColor = "Сохранить цвет", red = "Красный", green = "Зелёный", blue = "Синий", hex = "HEX цвет")
+                "Spanish" -> GlasmioColorPickerLabels(grid = "Cuadrícula", spectrum = "Espectro", sliders = "Controles", opacity = "Opacidad", close = "Cerrar", eyedropper = "Cuentagotas", saveColor = "Guardar color", red = "Rojo", green = "Verde", blue = "Azul", hex = "Color HEX")
+                else -> GlasmioColorPickerLabels()
+            },
+        )
     }
 }
 
