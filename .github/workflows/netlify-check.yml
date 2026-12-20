@@ -24,7 +24,7 @@ jobs:
         run: node --check netlify/functions/catalog.mjs
       - name: Verify no server secrets are committed
         run: |
-          if grep -R -nE 'dbk_[A-Za-z0-9]{20,}|DBBYTE_DATA_API_KEY[[:space:]]*=[[:space:]]*["'\'''][^"'\''']+' netlify; then
+          if grep -R -nE 'dbk_[A-Za-z0-9]{20,}|DBBYTE_DATA_API_KEY[[:space:]]*=' netlify; then
             echo "Possible credential found in source"
             exit 1
           fi
