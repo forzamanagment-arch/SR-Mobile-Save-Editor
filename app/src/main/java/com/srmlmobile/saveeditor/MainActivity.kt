@@ -53,6 +53,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -88,6 +91,9 @@ import io.github.neoruaa.glasmio.ui.GlasmioTopBarStyle
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 import io.github.neoruaa.glasmio.ui.GlasmioColorPicker
 import io.github.neoruaa.glasmio.ui.GlasmioColorPickerLabels
+import io.github.neoruaa.glasmio.ui.GlasmioEditableText
+import io.github.neoruaa.glasmio.ui.GlasmioTextSelectionHost
+import io.github.neoruaa.glasmio.core.IosTypography
 
 private val SfProDisplay = FontFamily(
     Font(R.font.sfpro_regular, FontWeight.Normal),
@@ -194,13 +200,15 @@ class MainActivity : ComponentActivity() {
                     sampledColor = background,
                     modifier = Modifier.fillMaxSize(),
                     overlayContent = {
-                        MainShell(
-                            dark = dark, copy = copy, selectedLanguage = selectedLanguage,
-                            accentColor = accentColor,
-                            onAccentColorChange = { accentColor = it; prefs.edit().putInt("accent_color", it.toArgb()).apply() },
-                            onDarkChange = { dark = it; prefs.edit().putBoolean("dark_appearance", it).apply() },
-                            onLanguageChange = { selectedLanguage = it; prefs.edit().putString("language", it).apply() },
-                        )
+                        GlasmioTextSelectionHost(modifier = Modifier.fillMaxSize()) {
+                            MainShell(
+                                dark = dark, copy = copy, selectedLanguage = selectedLanguage,
+                                accentColor = accentColor,
+                                onAccentColorChange = { accentColor = it; prefs.edit().putInt("accent_color", it.toArgb()).apply() },
+                                onDarkChange = { dark = it; prefs.edit().putBoolean("dark_appearance", it).apply() },
+                                onLanguageChange = { selectedLanguage = it; prefs.edit().putString("language", it).apply() },
+                            )
+                        }
                     },
                 )
             }
@@ -855,12 +863,12 @@ private fun SaveDetailPage(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        StatDraftCard(copy.newbucks, "dollarsign.circle", newbucks, onNewbucks, Modifier.weight(1f), "0")
-                        StatDraftCard(copy.health, "heart", health, onHealth, Modifier.weight(1f), "100")
+                        StatDraftCard(copy.newbucks, "dollarsign.circle", newbucks, onNewbucks, Modifier.weight(1f), if (copy === russian) "Введите значение" else if (spanish) "Introduce un valor" else "Enter a value")
+                        StatDraftCard(copy.health, "heart", health, onHealth, Modifier.weight(1f), if (copy === russian) "Введите значение" else if (spanish) "Introduce un valor" else "Enter a value")
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        StatDraftCard(copy.keys, "key", keys, onKeys, Modifier.weight(1f), "0")
-                        StatDraftCard(copy.energy, "bolt", energy, onEnergy, Modifier.weight(1f), "100")
+                        StatDraftCard(copy.keys, "key", keys, onKeys, Modifier.weight(1f), if (copy === russian) "Введите значение" else if (spanish) "Introduce un valor" else "Enter a value")
+                        StatDraftCard(copy.energy, "bolt", energy, onEnergy, Modifier.weight(1f), if (copy === russian) "Введите значение" else if (spanish) "Introduce un valor" else "Enter a value")
                     }
                     GlasmioGroupedList {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -937,12 +945,12 @@ private fun SaveDetailPage(
                     onClick = onClearAll,
                     modifier = Modifier.fillMaxWidth(),
                     size = GlasmioButtonSize.Large,
-                    emphasis = GlassEmphasis.Regular,
+                    emphasis = GlassEmphasis.Prominent,
                     destructive = true,
                 ) {
-                    SfIcon("trash.slash", null, tint = Color(0xFFFF453A))
+                    SfIcon("trash.slash", null, tint = Color.White)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (copy === russian) "Очистить все" else if (spanish) "Borrar todo" else "Clear all", color = Color(0xFFFF453A))
+                    Text(if (copy === russian) "Очистить все" else if (spanish) "Borrar todo" else "Clear all", color = Color.White)
                 }
                 GlasmioButton(
                     onClick = onSave,
@@ -989,28 +997,39 @@ private fun StatDraftCard(
 ) {
     GlasmioGroupedList(modifier = modifier) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SfIcon(icon, null, size = 22.dp, tint = GlasmioTheme.colors.accent)
                 Spacer(Modifier.width(9.dp))
                 Text(label, color = GlasmioTheme.colors.content, fontWeight = FontWeight.Medium)
             }
-            Box(
-                Modifier.fillMaxWidth().padding(start = 31.dp).height(1.dp)
-                    .background(GlasmioTheme.colors.separator),
-            )
-            GlasmioTextField(
-                value = value,
-                onValueChange = onValueChange,
-                placeholder = placeholder,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Box(
-                Modifier.fillMaxWidth().padding(start = 31.dp).height(1.dp)
-                    .background(GlasmioTheme.colors.separator),
-            )
+            var fieldValue by remember(value) { mutableStateOf(TextFieldValue(value)) }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(GlasmioTheme.colors.elevatedBackground.copy(alpha = 0.72f))
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SfIcon("character.cursor.ibeam", null, size = 18.dp, tint = GlasmioTheme.colors.secondaryContent)
+                Spacer(Modifier.width(9.dp))
+                Box(Modifier.weight(1f)) {
+                    if (fieldValue.text.isEmpty()) {
+                        Text(placeholder, color = GlasmioTheme.colors.secondaryContent)
+                    }
+                    GlasmioEditableText(
+                        value = fieldValue,
+                        onValueChange = {
+                            fieldValue = it
+                            onValueChange(it.text)
+                        },
+                        textStyle = IosTypography.body.copy(color = GlasmioTheme.colors.content),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }
@@ -1076,7 +1095,8 @@ private fun BackupsPage(
         item {
             GlasmioButton(
                 onClick = onClear, enabled = backups.isNotEmpty() && !busy,
-                modifier = Modifier.fillMaxWidth(), size = GlasmioButtonSize.Large,
+                modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = if (backups.isNotEmpty() && !busy) 1f else 0.34f },
+                size = GlasmioButtonSize.Large,
                 emphasis = GlassEmphasis.Prominent, destructive = true,
             ) {
                 val clearTint = if (GlasmioTheme.colors.isDark) Color.White else Color(0xFF1C1C1E)
