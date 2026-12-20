@@ -6,6 +6,10 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import java.security.MessageDigest
+import java.time.LocalTime
+import kotlin.math.floor
+
+private const val GAME_SECONDS_PER_DAY = 86_400.0
 
 internal data class SaveArchiveEntry(
     val name: String,
@@ -24,6 +28,9 @@ internal data class SaveDocument(
     val healthOffset: Int?,
     val energyOffset: Int?,
     val clubLevelOffset: Int?,
+    val gameTimeOffset: Int?,
+    val gameTimeMirrorOffset: Int?,
+    val gameTimeSeconds: Double?,
     val regularSlots: List<SlotField>,
     val waterSlot: SlotField?,
 ) {
@@ -33,6 +40,13 @@ internal data class SaveDocument(
         energy = energyOffset?.let { SaveDataCodec.readU32(payload, it)?.toString() } ?: "",
         keys = keysOffset?.let { SaveDataCodec.readU32(payload, it)?.toString() } ?: "",
         clubLevel = clubLevelOffset?.let { SaveDataCodec.readU32(payload, it)?.toString() } ?: "",
+        gameDay = gameTimeSeconds?.let {
+            (floor(it / GAME_SECONDS_PER_DAY).toLong() + 1L).toString()
+        } ?: "",
+        gameTime = gameTimeSeconds?.let {
+            val secondsOfDay = floor(it % GAME_SECONDS_PER_DAY).toLong().coerceIn(0L, 86_399L)
+            LocalTime.ofSecondOfDay(secondsOfDay).withSecond(0).withNano(0)
+        } ?: LocalTime.MIDNIGHT,
         slots = buildList {
             regularSlots.forEach { field ->
                 add(InventorySlotDraft(field.id, field.count.toString()))
@@ -59,12 +73,16 @@ internal data class SaveDraft(
     val keys: String,
     val clubLevel: String,
     val slots: List<InventorySlotDraft>,
+    val gameDay: String = "",
+    val gameTime: LocalTime = LocalTime.MIDNIGHT,
 )
 
 internal object SaveDataCodec {
     private const val EMPTY_ID = 0L
     private const val WATER_ID = 48L
     private const val ANCIENT_WATER_ID = 113L
+    private const val GAME_TIME_PRIMARY_OFFSET = 0x68
+    private const val GAME_TIME_MIRROR_OFFSET = 0x95
     private const val MAX_U32 = 4_294_967_295L
     private val inventoryMarker = byteArrayOf(
         0x04, 0x53, 0x52, 0x41, 0x44, 0x02, 0x00, 0x00, 0x00, 0x00, 0x30,
@@ -113,6 +131,13 @@ internal object SaveDataCodec {
         val energyOffset = (playerStart + 0x0E).takeIf { it + 4 <= gamePayload.size }
         val clubOffset = findClubLevelOffset(gamePayload, playerMarkers.single())
 
+        // Expose the clock only when both observed Float64 copies are present and identical.
+        val primaryGameTime = readF64(gamePayload, GAME_TIME_PRIMARY_OFFSET)
+        val mirroredGameTime = readF64(gamePayload, GAME_TIME_MIRROR_OFFSET)
+        val gameTimeSeconds = primaryGameTime?.takeIf { value ->
+            value.isFinite() && value >= 0.0 && mirroredGameTime?.toBits() == value.toBits()
+        }
+
         val markers = findAllInRange(
             gamePayload,
             inventoryMarker,
@@ -150,6 +175,9 @@ internal object SaveDataCodec {
             healthOffset = healthOffset,
             energyOffset = energyOffset,
             clubLevelOffset = clubOffset,
+            gameTimeOffset = GAME_TIME_PRIMARY_OFFSET.takeIf { gameTimeSeconds != null },
+            gameTimeMirrorOffset = GAME_TIME_MIRROR_OFFSET.takeIf { gameTimeSeconds != null },
+            gameTimeSeconds = gameTimeSeconds,
             regularSlots = records.take(4),
             waterSlot = water,
         )
@@ -161,6 +189,39 @@ internal object SaveDataCodec {
         writeField(payload, document.healthOffset, draft.health, "Здоровье")
         writeField(payload, document.energyOffset, draft.energy, "Энергия")
         writeField(payload, document.keysOffset, draft.keys, "Ключи")
+
+        val originalGameSeconds = document.gameTimeSeconds
+        if (originalGameSeconds != null &&
+            document.gameTimeOffset != null &&
+            document.gameTimeMirrorOffset != null
+        ) {
+            val day = draft.gameDay.trim().toLongOrNull()
+                ?: error("Игровой день: введи целое число")
+            require(day in 1L..Int.MAX_VALUE.toLong()) {
+                "Игровой день должен быть в диапазоне 1–2147483647"
+            }
+
+            val originalDay = floor(originalGameSeconds / GAME_SECONDS_PER_DAY).toLong() + 1L
+            val originalSecondsOfDay = floor(originalGameSeconds % GAME_SECONDS_PER_DAY)
+                .toLong().coerceIn(0L, 86_399L)
+            val originalTime = LocalTime.ofSecondOfDay(originalSecondsOfDay)
+            val unchanged = day == originalDay &&
+                draft.gameTime.hour == originalTime.hour &&
+                draft.gameTime.minute == originalTime.minute
+
+            // Do not perturb the save's clock when the user only edits unrelated fields.
+            // When the clock changes, retain the original sub-minute fraction.
+            val updatedGameSeconds = if (unchanged) {
+                originalGameSeconds
+            } else {
+                (day - 1L).toDouble() * GAME_SECONDS_PER_DAY +
+                    draft.gameTime.hour * 3600.0 +
+                    draft.gameTime.minute * 60.0 +
+                    (originalGameSeconds % 60.0)
+            }
+            writeF64(payload, document.gameTimeOffset, updatedGameSeconds)
+            writeF64(payload, document.gameTimeMirrorOffset, updatedGameSeconds)
+        }
 
         if (document.clubLevelOffset != null) {
             val value = parseUnsigned(draft.clubLevel, "Уровень 7Zee")
@@ -261,6 +322,27 @@ internal object SaveDataCodec {
 
     private fun startsWith(bytes: ByteArray, prefix: ByteArray): Boolean =
         bytes.size >= prefix.size && prefix.indices.all { bytes[it] == prefix[it] }
+
+    private fun readF64(data: ByteArray, offset: Int): Double? {
+        if (offset < 0 || offset + 8 > data.size) return null
+        var bits = 0L
+        for (index in 0 until 8) {
+            bits = bits or ((data[offset + index].toLong() and 0xffL) shl (8 * index))
+        }
+        return Double.fromBits(bits)
+    }
+
+    private fun writeF64(data: ByteArray, offset: Int, value: Double) {
+        require(offset >= 0 && offset + 8 <= data.size) { "Поле игрового времени выходит за границы сохранения" }
+        require(value.isFinite() && value >= 0.0) { "Некорректное игровое время" }
+        val bits = value.toBits()
+        for (index in 0 until 8) {
+            data[offset + index] = ((bits ushr (8 * index)) and 0xffL).toByte()
+        }
+        check(readF64(data, offset)?.toBits() == value.toBits()) {
+            "Проверка записанного игрового времени не пройдена"
+        }
+    }
 
     internal fun readU32(data: ByteArray, offset: Int): Long? {
         if (offset < 0 || offset + 4 > data.size) return null

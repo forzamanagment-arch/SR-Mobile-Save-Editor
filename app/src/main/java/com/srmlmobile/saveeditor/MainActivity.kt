@@ -53,6 +53,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import java.time.LocalDateTime
+import java.time.LocalTime
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,6 +68,7 @@ import androidx.core.view.WindowCompat
 import io.github.neoruaa.glasmio.core.GlasmioTheme
 import io.github.neoruaa.glasmio.core.GlassAppearance
 import io.github.neoruaa.glasmio.core.defaultGlassColors
+import io.github.neoruaa.glasmio.core.segmentedControlBackground
 import io.github.neoruaa.glasmio.core.glasmioTypography
 import io.github.neoruaa.glasmio.glass.*
 import io.github.neoruaa.glasmio.glass.render.backdrops.rememberLayerBackdrop
@@ -92,6 +96,9 @@ import io.github.neoruaa.glasmio.ui.GlasmioTopBarStyle
 import io.github.neoruaa.glasmio.ui.GlasmioSwitch
 import io.github.neoruaa.glasmio.ui.GlasmioColorPicker
 import io.github.neoruaa.glasmio.ui.GlasmioColorPickerLabels
+import io.github.neoruaa.glasmio.ui.GlasmioDatePicker
+import io.github.neoruaa.glasmio.ui.GlasmioDatePickerMode
+import io.github.neoruaa.glasmio.ui.GlasmioDatePickerStyle
 import io.github.neoruaa.glasmio.ui.GlasmioEditableText
 import io.github.neoruaa.glasmio.ui.GlasmioTextSelectionHost
 import io.github.neoruaa.glasmio.core.IosTypography
@@ -247,6 +254,8 @@ private fun MainShell(
     var energy by remember { mutableStateOf("") }
     var keys by remember { mutableStateOf("") }
     var clubLevel by remember { mutableStateOf("") }
+    var gameDay by remember { mutableStateOf("") }
+    var gameTime by remember { mutableStateOf(LocalTime.MIDNIGHT) }
     var slotDrafts by remember { mutableStateOf(List(5) { InventorySlotDraft(0L, "0") }) }
     var saveDocument by remember { mutableStateOf<SaveDocument?>(null) }
     var saveLoading by remember { mutableStateOf(false) }
@@ -406,6 +415,8 @@ private fun MainShell(
                 energy = draft.energy
                 keys = draft.keys
                 clubLevel = draft.clubLevel
+                gameDay = draft.gameDay
+                gameTime = draft.gameTime
                 slotDrafts = draft.slots
             }.onFailure { error ->
                 saveMessage = "Не удалось разобрать сохранение: ${error.message ?: "неизвестная ошибка"}"
@@ -425,7 +436,7 @@ private fun MainShell(
             return
         }
         if (saveBusy) return
-        val draft = SaveDraft(newbucks, health, energy, keys, clubLevel, slotDrafts)
+        val draft = SaveDraft(newbucks, health, energy, keys, clubLevel, slotDrafts, gameDay, gameTime)
         saveBusy = true
         saveMessage = "Создаю резервную копию и записываю изменения…"
         saveScope.launch {
@@ -681,6 +692,9 @@ private fun MainShell(
                             energy = energy, onEnergy = { energy = it },
                             keys = keys, onKeys = { keys = it },
                             clubLevel = clubLevel, onClubLevel = { clubLevel = it },
+                            gameDay = gameDay, onGameDay = { gameDay = it },
+                            gameTime = gameTime, onGameTime = { gameTime = it },
+                            gameClockEnabled = saveDocument?.gameTimeSeconds != null,
                             slots = slotDrafts,
                             onSlotChange = { index, value ->
                                 slotDrafts = slotDrafts.toMutableList().also { it[index] = value }
@@ -718,6 +732,7 @@ private fun MainShell(
                         ) { save ->
                             selectedSave = save
                             newbucks = ""; health = ""; energy = ""; keys = ""; clubLevel = ""
+                            gameDay = ""; gameTime = LocalTime.MIDNIGHT
                             slotDrafts = List(5) { InventorySlotDraft(0L, "0") }
                             saveDocument = null
                             saveMessage = null
@@ -842,6 +857,8 @@ private fun SaveDetailPage(
     energy: String, onEnergy: (String) -> Unit,
     keys: String, onKeys: (String) -> Unit,
     clubLevel: String, onClubLevel: (String) -> Unit,
+    gameDay: String, onGameDay: (String) -> Unit,
+    gameTime: LocalTime, onGameTime: (LocalTime) -> Unit, gameClockEnabled: Boolean,
     slots: List<InventorySlotDraft>, onSlotChange: (Int, InventorySlotDraft) -> Unit,
     clubLevelEnabled: Boolean, saveReady: Boolean, saveLoading: Boolean, saveBusy: Boolean, saveMessage: String?,
     onClearSlots: () -> Unit, onClearAll: () -> Unit, onSave: () -> Unit,
@@ -876,6 +893,15 @@ private fun SaveDetailPage(
                         StatDraftCard(copy.keys, "key", keys, onKeys, Modifier.weight(1f), if (copy === russian) "Введите значение" else if (spanish) "Introduce un valor" else "Enter a value")
                         StatDraftCard(copy.energy, "bolt", energy, onEnergy, Modifier.weight(1f), if (copy === russian) "Введите значение" else if (spanish) "Introduce un valor" else "Enter a value")
                     }
+                    GameClockDraftCard(
+                        dayLabel = when { copy === russian -> "День"; spanish -> "Día"; else -> "Day" },
+                        timeLabel = when { copy === russian -> "Время"; spanish -> "Hora"; else -> "Time" },
+                        day = gameDay,
+                        onDayChange = onGameDay,
+                        time = gameTime,
+                        onTimeChange = onGameTime,
+                        enabled = gameClockEnabled,
+                    )
                     GlasmioGroupedList {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -989,6 +1015,97 @@ private fun SaveDetailPage(
                 pickerSlot = null
             },
         )
+    }
+}
+
+@Composable
+private fun GameClockDraftCard(
+    dayLabel: String,
+    timeLabel: String,
+    day: String,
+    onDayChange: (String) -> Unit,
+    time: LocalTime,
+    onTimeChange: (LocalTime) -> Unit,
+    enabled: Boolean,
+) {
+    var dayField by remember { mutableStateOf(TextFieldValue(day)) }
+    LaunchedEffect(day) {
+        if (dayField.text != day) dayField = TextFieldValue(day)
+    }
+
+    GlasmioGroupedList {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SfIcon("calendar", null, size = 20.dp, tint = GlasmioTheme.colors.accent)
+                Spacer(Modifier.width(10.dp))
+                Text(dayLabel, color = GlasmioTheme.colors.content, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .height(34.dp)
+                        .widthIn(min = 70.dp, max = 110.dp)
+                        .clip(CircleShape)
+                        .background(GlasmioTheme.colors.segmentedControlBackground)
+                        .padding(horizontal = 11.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    if (enabled) {
+                        GlasmioEditableText(
+                            value = dayField,
+                            onValueChange = { next ->
+                                val digits = next.text.filter { it in '0'..'9' }.take(10)
+                                dayField = if (digits == next.text) {
+                                    next
+                                } else {
+                                    next.copy(
+                                        text = digits,
+                                        selection = TextRange(digits.length),
+                                        composition = null,
+                                    )
+                                }
+                                onDayChange(digits)
+                            },
+                            modifier = Modifier.widthIn(min = 24.dp, max = 76.dp),
+                            textStyle = IosTypography.body.copy(color = GlasmioTheme.colors.content),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                    } else {
+                        Text(
+                            day.ifBlank { "—" },
+                            style = IosTypography.body,
+                            color = GlasmioTheme.colors.secondaryContent,
+                        )
+                    }
+                }
+            }
+
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp)
+                    .background(GlasmioTheme.colors.separator),
+            )
+
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SfIcon("clock", null, size = 20.dp, tint = GlasmioTheme.colors.accent)
+                Spacer(Modifier.width(10.dp))
+                Text(timeLabel, color = GlasmioTheme.colors.content, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.weight(1f))
+                GlasmioDatePicker(
+                    date = LocalDateTime.of(2000, 1, 1, time.hour, time.minute),
+                    onDateChange = { onTimeChange(it.toLocalTime().withSecond(0).withNano(0)) },
+                    mode = GlasmioDatePickerMode.Time,
+                    style = GlasmioDatePickerStyle.Compact,
+                    is24Hour = true,
+                    enabled = enabled,
+                )
+            }
+        }
     }
 }
 
