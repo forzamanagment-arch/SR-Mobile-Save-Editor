@@ -244,7 +244,7 @@ async function stageChunk(request, cfg) {
   const kind = request.headers.get("x-upload-kind") || "";
   const index = Number(request.headers.get("x-upload-index"));
   const count = Number(request.headers.get("x-upload-count"));
-  if (!validSession(session) || !["save","photo"].includes(kind) || !Number.isInteger(index) || !Number.isInteger(count) || count < 1 || count > 4 || index < 0 || index >= count) return fail("Некорректные параметры загрузки", 400);
+  if (!validSession(session) || !["save","photo"].includes(kind) || !Number.isInteger(index) || !Number.isInteger(count) || count < 1 || count > 3 || index < 0 || index >= count) return fail("Некорректные параметры загрузки", 400);
   const declared = Number(request.headers.get("content-length") || "0");
   if (declared > MAX_CHUNK) return fail("Размер части загрузки недопустим", 413);
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -260,7 +260,7 @@ async function cleanupStage(cfg, session, saveCount, photoCount) {
   await Promise.all(names.map((name) => deleteObject(cfg, name).catch(() => undefined)));
 }
 async function readStaged(cfg, session, kind, count) {
-  if (!Number.isInteger(count) || count < 1 || count > 4) throw new Error("Некорректное число частей загрузки");
+  if (!Number.isInteger(count) || count < 1 || count > 3) throw new Error("Некорректное число частей загрузки");
   const parts = [];
   let total = 0;
   for (let i = 0; i < count; i++) {
@@ -279,6 +279,10 @@ async function publish(request, cfg) {
   if (!body || !validSession(body.sessionId)) return fail("Некорректная сессия публикации");
   const saveCount = Number(body.saveChunks);
   const photoCount = Number(body.photoChunks || 0);
+  if (!Number.isInteger(saveCount) || saveCount < 1 || saveCount > 3 || !Number.isInteger(photoCount) || photoCount < 0 || photoCount > 3 || saveCount + photoCount > 4) {
+    await cleanupStage(cfg, body.sessionId, Math.min(3, Math.max(0, saveCount || 0)), Math.min(3, Math.max(0, photoCount || 0)));
+    return fail("Некорректное количество частей загрузки");
+  }
   let saveBytes;
   let photoBytes = null;
   try {
@@ -418,7 +422,7 @@ async function handle(request) {
   if (path === "/stage" && request.method === "DELETE") {
     const body = await request.json().catch(() => ({}));
     if (!validSession(body.sessionId)) return fail("Некорректная сессия");
-    await cleanupStage(cfg, body.sessionId, Math.min(4, Number(body.saveChunks) || 0), Math.min(4, Number(body.photoChunks) || 0));
+    await cleanupStage(cfg, body.sessionId, Math.min(3, Number(body.saveChunks) || 0), Math.min(3, Number(body.photoChunks) || 0));
     return json({ cleaned: true });
   }
   if (path === "/publish" && request.method === "POST") return publish(request, cfg);
