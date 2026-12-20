@@ -239,12 +239,33 @@ function imageType(bytes) {
 function validSession(value) {
   return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
 }
+async function cleanupExpiredStage(cfg) {
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  let cursor = null;
+  let pages = 0;
+  do {
+    const url = new URL("https://api.dbbyte.com/storage/" + encodeURIComponent(cfg.bucket) + "/list");
+    url.searchParams.set("prefix", "stage-");
+    url.searchParams.set("limit", "1000");
+    if (cursor) url.searchParams.set("cursor", cursor);
+    const result = await dbRequest(url.toString(), cfg.token);
+    for (const file of result.body.files || []) {
+      const created = Date.parse(file.createdAt || "");
+      if (Number.isFinite(created) && created < cutoff && file.name) {
+        await deleteObject(cfg, file.name).catch(() => undefined);
+      }
+    }
+    cursor = result.body.nextCursor || null;
+    pages++;
+  } while (cursor && pages < 10);
+}
 async function stageChunk(request, cfg) {
   const session = request.headers.get("x-upload-session") || "";
   const kind = request.headers.get("x-upload-kind") || "";
   const index = Number(request.headers.get("x-upload-index"));
   const count = Number(request.headers.get("x-upload-count"));
   if (!validSession(session) || !["save","photo"].includes(kind) || !Number.isInteger(index) || !Number.isInteger(count) || count < 1 || count > 4 || index < 0 || index >= count) return fail("Некорректные параметры загрузки", 400);
+  if (kind === "save" && index === 0) await cleanupExpiredStage(cfg);
   const declared = Number(request.headers.get("content-length") || "0");
   if (declared > MAX_CHUNK) return fail("Размер части загрузки недопустим", 413);
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -339,6 +360,9 @@ async function publish(request, cfg) {
     };
     await createRecord(cfg, record);
   } catch (error) {
+    if (error?.status === 409) {
+      error.message = "Это сохранение уже опубликовано";
+    }
     if (objectKey) await deleteObject(cfg, objectKey).catch(() => undefined);
     if (photoKey) await deleteObject(cfg, photoKey).catch(() => undefined);
     await cleanupStage(cfg, body.sessionId, saveCount, photoCount);
