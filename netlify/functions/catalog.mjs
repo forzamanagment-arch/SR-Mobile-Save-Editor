@@ -220,6 +220,15 @@ function validateSave(bytes) {
   const end = Math.min(game.length, players[0] + 6000);
   while ((cursor = findBytes(game, inventoryMarker, cursor, end)) >= 0) { inventoryCount++; cursor++; }
   if (inventoryCount < 4) throw new Error("Найдено меньше четырёх записей инвентаря");
+  cursor = players[0];
+  let validRecords = 0;
+  while ((cursor = findBytes(game, inventoryMarker, cursor, end)) >= 0) {
+    const idOffset = cursor + inventoryMarker.length;
+    const countOffset = idOffset + 4;
+    if (countOffset + 4 <= game.length) validRecords++;
+    cursor++;
+  }
+  if (validRecords < 4) throw new Error("Повреждены записи инвентаря");
   return { version, hash: sha256(bytes) };
 }
 function imageType(bytes) {
@@ -237,6 +246,8 @@ async function stageChunk(request, cfg) {
   const index = Number(request.headers.get("x-upload-index"));
   const count = Number(request.headers.get("x-upload-count"));
   if (!validSession(session) || !["save","photo"].includes(kind) || !Number.isInteger(index) || !Number.isInteger(count) || count < 1 || count > 4 || index < 0 || index >= count) return fail("Некорректные параметры загрузки", 400);
+  const declared = Number(request.headers.get("content-length") || "0");
+  if (declared > MAX_CHUNK) return fail("Размер части загрузки недопустим", 413);
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (!bytes.length || bytes.length > MAX_CHUNK) return fail("Размер части загрузки недопустим", 413);
   const name = "stage-" + session + "-" + kind + "-" + index + ".part";
@@ -279,6 +290,8 @@ async function publish(request, cfg) {
     await cleanupStage(cfg, body.sessionId, Number.isInteger(saveCount) ? saveCount : 0, Number.isInteger(photoCount) ? photoCount : 0);
     return fail(error.message || "Не удалось получить загруженные файлы", 422);
   }
+  const fileName = safeText(body.fileName, 255);
+  if (fileName.toLowerCase().endsWith(".sav")) { await cleanupStage(cfg, body.sessionId, saveCount, photoCount); return fail("Файлы с расширением .sav не принимаются"); }
   const title = safeText(body.title, 80);
   const description = safeText(body.description, 1000);
   if (!title) { await cleanupStage(cfg, body.sessionId, saveCount, photoCount); return fail("Укажи название публикации"); }
