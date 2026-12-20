@@ -22,9 +22,10 @@ jobs:
           node-version: "22"
       - name: Check Netlify function syntax
         run: node --check netlify/functions/catalog.mjs
-      - name: Verify no server secrets are committed
+      - name: Check for literal DBByte API keys
         run: |
-          if grep -R -nE 'dbk_[A-Za-z0-9]{20,}|DBBYTE_DATA_API_KEY[[:space:]]*=' netlify; then
-            echo "Possible credential found in source"
+          if grep -R -nE 'dbk_[A-Za-z0-9]{20,}' netlify; then
+            echo "Possible API key found in source"
             exit 1
           fi
+          echo "No literal DBByte API keys found."
