@@ -88,8 +88,7 @@ async function dataGet(cfg, params = {}) {
   return (await dbRequest(url.toString(), cfg.dataKey)).body;
 }
 async function findRecord(cfg, id) {
-  const page = await dataGet(cfg, { id });
-  return (page.data || []).find((row) => row.id === id) || null;
+  return (await allRecords(cfg)).find((row) => row.id === id) || null;
 }
 async function allRecords(cfg) {
   const records = [];
@@ -307,8 +306,7 @@ async function publish(request, cfg) {
     photoInfo = imageType(photoBytes);
     if (!photoInfo) { await cleanupStage(cfg, body.sessionId, saveCount, photoCount); return fail("Поддерживаются только JPEG, PNG и WebP", 415); }
   }
-  const duplicatePage = await dataGet(cfg, { sha256: parsed.hash });
-  const duplicate = (duplicatePage.data || []).find((row) => row.sha256 === parsed.hash);
+  const duplicate = (await allRecords(cfg)).find((row) => row.sha256 === parsed.hash);
   if (duplicate) {
     await cleanupStage(cfg, body.sessionId, saveCount, photoCount);
     return json({ error: "Это сохранение уже опубликовано", existingId: duplicate.id }, 409);
@@ -400,8 +398,8 @@ async function deleteSave(id, request, cfg) {
   if (!row || row.id === "seed-placeholder") return fail("Публикация не найдена", 404);
   const supplied = sha256(encoder.encode(body.deleteToken));
   if (!equalHash(supplied, String(row.delete_token_hash || ""))) return fail("Неверный токен удаления", 403);
-  if (row.object_key) await deleteObject(cfg, row.object_key);
   if (row.photo_key) await deleteObject(cfg, row.photo_key);
+  if (row.object_key) await deleteObject(cfg, row.object_key);
   await deleteRecord(cfg, id);
   return json({ deleted: true });
 }
